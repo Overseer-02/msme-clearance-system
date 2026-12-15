@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cabuyao MSME Compliance & QR Pre-Screening Portal</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar no-print">
+    <div class="topbar-inner">
+      <a href="/" class="brand" id="brandLink">
+        <div class="brand-mark" aria-hidden="true">CM</div>
+        <div>
+          <div class="brand-title">Cabuyao MSME Compliance Portal</div>
+          <div class="brand-sub">Barangay Business Permit Pre-Screening &amp; QR Verification</div>
+        </div>
+      </a>
+      <nav class="topnav">
+        <button type="button" class="btn btn-ghost btn-sm" id="navVerifyBtn">Public QR Verify</button>
+        <div id="userChip" class="user-chip hidden">
+          <span id="userNameText"></span>
+          <span id="userRoleBadge" class="role-pill"></span>
+          <button type="button" class="btn btn-outline-light btn-sm" id="logoutBtn">Sign Out</button>
+        </div>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Toast / Inline Banner -->
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <!-- VIEW 1: Auth + Public Overview -->
+    <section id="authView" class="auth-layout hidden">
+      <div class="hero-card">
+        <span class="eyebrow">City of Cabuyao • Industry &amp; MSME Compliance</span>
+        <h1>Fast Barangay Permit Pre-Screening &amp; Instant QR Verification</h1>
+        <p class="lead">
+          Check required documents upfront, calculate renewal deadlines and late-filing penalties automatically,
+          and issue printable QR-coded clearance slips verifiable by inspectors in seconds.
+        </p>
+
+        <div class="feature-grid">
+          <div class="mini-feature">
+            <div class="mini-title">1. Completeness Checker</div>
+            <p>Validates category-specific documents before entering the barangay review queue.</p>
+          </div>
+          <div class="mini-feature">
+            <div class="mini-title">2. Penalty Countdown</div>
+            <p>Tracks days remaining or overdue and computes transparent surcharge estimates.</p>
+          </div>
+          <div class="mini-feature">
+            <div class="mini-title">3. Live QR Verification</div>
+            <p>Inspectors scan any slip QR code to confirm real-time pre-screened validity.</p>
+          </div>
+        </div>
+
+        <div class="quick-verify-box">
+          <div class="qv-header">
+            <h3>Public Inspector Verification</h3>
+            <span class="badge badge-info">No Login Required</span>
+          </div>
+          <p class="muted">Enter a Reference Code (e.g. <code>MSME-2026-DEMO01</code>) or QR Token to verify clearance status:</p>
+          <form id="landingVerifyForm" class="inline-form">
+            <input type="text" id="landingVerifyInput" placeholder="MSME-2026-DEMO01 or verification UUID" required />
+            <button type="submit" class="btn btn-primary">Verify Slip</button>
+          </form>
+          <div class="sample-links">
+            <span>Quick demo checks:</span>
+            <button type="button" class="link-btn" data-verify-key="MSME-2026-DEMO01">Valid Clearance (DEMO01)</button>
+            <button type="button" class="link-btn" data-verify-key="MSME-2026-DEMO03">Expired Clearance (DEMO03)</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card auth-card">
+        <div class="tabs" role="tablist">
+          <button type="button" class="tab active" id="loginTabBtn" data-auth-tab="login">Sign In</button>
+          <button type="button" class="tab" id="registerTabBtn" data-auth-tab="register">MSME Register</button>
+        </div>
+
+        <form id="loginForm" class="stack">
+          <div class="field">
+            <label for="loginEmail">Email Address</label>
+            <input type="email" id="loginEmail" required placeholder="name@cabuyao.local" autocomplete="username" />
+          </div>
+          <div class="field">
+            <label for="loginPassword">Password</label>
+            <input type="password" id="loginPassword" required placeholder="Enter password" autocomplete="current-password" />
+          </div>
+          <button type="submit" class="btn btn-primary btn-block">Sign In to Portal</button>
+
+          <div class="demo-box">
+            <div class="demo-label">One-Click Role Demo (For Evaluation):</div>
+            <div class="demo-buttons">
+              <button type="button" class="btn btn-secondary btn-sm" data-demo-email="msme@cabuyao.local" data-demo-pass="Msme123!">MSME Applicant</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-demo-email="staff@cabuyao.local" data-demo-pass="Staff123!">Compliance Staff</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-demo-email="admin@cabuyao.local" data-demo-pass="Admin123!">Barangay Admin</button>
+            </div>
+          </div>
+        </form>
+
+        <form id="registerForm" class="stack hidden">
+          <div class="field">
+            <label for="regName">Full Name (Business Owner)</label>
+            <input type="text" id="regName" required placeholder="e.g. Pedro Reyes" />
+          </div>
+          <div class="field">
+            <label for="regBarangay">Barangay in Cabuyao City</label>
+            <select id="regBarangay" required>
+              <option value="Banay-banay">Banay-banay</option>
+              <option value="Baclaran">Baclaran</option>
+              <option value="Bigaa">Bigaa</option>
+              <option value="Butong">Butong</option>
+              <option value="Casile">Casile</option>
+              <option value="Diezmo">Diezmo</option>
+              <option value="Gulod">Gulod</option>
+              <option value="Mamatid">Mamatid</option>
+              <option value="Marinig">Marinig</option>
+              <option value="Niugan">Niugan</option>
+              <option value="Pittland">Pittland</option>
+              <option value="Pulo">Pulo</option>
+              <option value="Sala">Sala</option>
+              <option value="San Isidro">San Isidro</option>
+              <option value="Poblacion Uno">Poblacion Uno</option>
+              <option value="Poblacion Dos">Poblacion Dos</option>
+              <option value="Poblacion Tres">Poblacion Tres</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="regEmail">Email Address</label>
+            <input type="email" id="regEmail" required placeholder="owner@business.ph" />
+          </div>
+          <div class="field">
+            <label for="regPassword">Password (min. 6 characters)</label>
+            <input type="password" id="regPassword" required minlength="6" placeholder="Create password" />
+          </div>
+          <button type="submit" class="btn btn-primary btn-block">Create MSME Account</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- VIEW 2: Public Verification Page (/verify/:token) -->
+    <section id="verifyView" class="hidden">
+      <div class="page-head no-print">
+        <div>
+          <h2>Public QR Clearance Verification</h2>
+          <p class="muted">Real-time barangay pre-screening authenticity and renewal compliance check.</p>
+        </div>
+        <button type="button" class="btn btn-secondary" id="backFromVerifyBtn">Back to Portal</button>
+      </div>
+
+      <div class="card no-print" style="margin-bottom: 18px;">
+        <form id="publicVerifySearchForm" class="inline-form">
+          <input type="text" id="publicVerifySearchInput" placeholder="Enter Reference Code (MSME-2026-DEMO01) or QR Token UUID" required />
+          <button type="submit" class="btn btn-primary">Check Status</button>
+        </form>
+      </div>
+
+      <div id="verifyResultContainer"></div>
+    </section>
+
+    <!-- VIEW 3: MSME Applicant Workspace -->
+    <section id="msmeView" class="hidden">
+      <div class="page-head">
+        <div>
+          <h2>MSME Applicant Portal</h2>
+          <p class="muted">Register your business profile, check required documents, track renewal deadlines, and download QR slips.</p>
+        </div>
+      </div>
+
+      <div class="kpi-grid" id="msmeKpis"></div>
+
+      <div class="workspace-grid">
+        <div class="card">
+          <div class="card-head">
+            <h3>New Pre-Screening Application</h3>
+            <span id="completenessPill" class="badge badge-neutral">0% Checked</span>
+          </div>
+          <form id="msmeAppForm" class="stack">
+            <div class="form-row">
+              <div class="field">
+                <label for="appBusinessName">Business Name</label>
+                <input type="text" id="appBusinessName" required placeholder="e.g. Banay-banay Fresh Mart" />
+              </div>
+              <div class="field">
+                <label for="appOwnerName">Owner / Representative</label>
+                <input type="text" id="appOwnerName" required placeholder="Full Name" />
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="field">
+                <label for="appBarangay">Barangay</label>
+                <select id="appBarangay" required>
+                  <option value="Banay-banay">Banay-banay</option>
+                  <option value="Baclaran">Baclaran</option>
+                  <option value="Bigaa">Bigaa</option>
+                  <option value="Butong">Butong</option>
+                  <option value="Gulod">Gulod</option>
+                  <option value="Mamatid">Mamatid</option>
+                  <option value="Marinig">Marinig</option>
+                  <option value="Niugan">Niugan</option>
+                  <option value="Pulo">Pulo</option>
+                  <option value="Sala">Sala</option>
+                  <option value="San Isidro">San Isidro</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="appContact">Contact Number</label>
+                <input type="text" id="appContact" required placeholder="09XX-XXX-XXXX" />
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="appAddress">Business Street / Phase / Block Address</label>
+              <input type="text" id="appAddress" required placeholder="Complete business location in Cabuyao City" />
+            </div>
+
+            <div class="form-row">
+              <div class="field">
+                <label for="appCategory">Business Category</label>
+                <select id="appCategory" required></select>
+              </div>
+              <div class="field">
+                <label for="appExpiry">Current Permit Expiry Date</label>
+                <input type="date" id="appExpiry" required />
+              </div>
+            </div>
+
+            <!-- Live Countdown Preview -->
+            <div id="liveCountdownBox" class="preview-box hidden"></div>
+
+            <!-- Automated Document-Completeness Checker -->
+            <div class="checklist-panel">
+              <div class="checklist-head">
+                <strong>Automated Document-Completeness Checker</strong>
+                <span id="checklistCountText" class="muted">0 / 0 required</span>
+              </div>
+              <div class="progress-track">
+                <div id="checklistProgressBar" class="progress-fill" style="width: 0%;"></div>
+              </div>
+              <div id="appChecklistItems" class="checklist-items"></div>
+              <p class="helper-text">All required documents for the selected business category must be checked before queue submission.</p>
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-block" id="submitMsmeAppBtn">
+              Submit Pre-Screening Application
+            </button>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3>My Applications &amp; QR Slips</h3>
+            <span class="muted">Live status &amp; penalty tracker</span>
+          </div>
+          <div id="msmeAppsList" class="apps-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 4: Compliance Staff & Barangay Admin Workspace -->
+    <section id="staffView" class="hidden">
+      <div class="page-head">
+        <div>
+          <h2 id="staffPortalTitle">Barangay Compliance Queue &amp; Reports</h2>
+          <p class="muted">Pre-screen MSME applications, monitor overdue penalties, issue QR clearance slips, and export CSV reports.</p>
+        </div>
+        <div class="head-actions">
+          <button type="button" class="btn btn-secondary hidden" id="toggleCategoriesPanelBtn">Category &amp; Penalty Rules</button>
+          <button type="button" class="btn btn-primary" id="exportCsvBtn">Export Filtered CSV</button>
+        </div>
+      </div>
+
+      <div class="kpi-grid" id="staffKpis"></div>
+
+      <!-- Admin-only Category Management Drawer -->
+      <div id="adminCategoriesCard" class="card hidden" style="margin-bottom: 20px;">
+        <div class="card-head">
+          <h3>Business Category &amp; Penalty Rules (Admin)</h3>
+          <button type="button" class="btn btn-ghost btn-sm" id="closeCategoriesBtn">Close</button>
+        </div>
+        <div class="workspace-grid">
+          <div id="existingCategoriesList" class="stack"></div>
+          <form id="addCategoryForm" class="stack">
+            <h4>Add Business Category</h4>
+            <div class="field">
+              <label for="catName">Category Name</label>
+              <input type="text" id="catName" required placeholder="e.g. Bakery / Pastry Shop" />
+            </div>
+            <div class="form-row">
+              <div class="field">
+                <label for="catFee">Base Clearance Fee (PHP)</label>
+                <input type="number" id="catFee" required min="0" step="50" value="600" />
+              </div>
+              <div class="field">
+                <label for="catRate">Monthly Penalty Rate (0.25 = 25%)</label>
+                <input type="number" id="catRate" required min="0" max="1" step="0.05" value="0.25" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="catDocs">Required Documents (one per line)</label>
+              <textarea id="catDocs" rows="4" required placeholder="Valid Government-Issued ID&#10;DTI Business Name Registration&#10;Sanitary Permit"></textarea>
+            </div>
+            <button type="submit" class="btn btn-primary">Save Business Category</button>
+          </form>
+        </div>
+      </div>
+
+      <!-- Filters & Queue Table -->
+      <div class="card">
+        <div class="filters-bar">
+          <input type="search" id="filterSearch" placeholder="Search business name, owner, or reference code..." />
+          <select id="filterBarangay">
+            <option value="">All Barangays</option>
+            <option value="Banay-banay">Banay-banay</option>
+            <option value="Mamatid">Mamatid</option>
+            <option value="Marinig">Marinig</option>
+            <option value="Pulo">Pulo</option>
+            <option value="Sala">Sala</option>
+            <option value="San Isidro">San Isidro</option>
+          </select>
+          <select id="filterCategory">
+            <option value="">All Categories</option>
+          </select>
+          <select id="filterStatus">
+            <option value="">All Statuses</option>
+            <option value="Submitted">Submitted</option>
+            <option value="For Revision">For Revision</option>
+            <option value="Pre-Screened">Pre-Screened</option>
+            <option value="Expired">Expired</option>
+          </select>
+          <button type="button" class="btn btn-secondary" id="clearFiltersBtn">Reset</button>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Reference</th>
+                <th>Business &amp; Owner</th>
+                <th>Barangay / Category</th>
+                <th>Checklist</th>
+                <th>Renewal Countdown</th>
+                <th>Est. Penalty</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="staffQueueBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL 1: Staff Review Modal -->
+  <div id="reviewModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="reviewModalTitle">
+    <div class="modal">
+      <div class="modal-head">
+        <h3 id="reviewModalTitle">Review Pre-Screening Application</h3>
+        <button type="button" class="btn btn-ghost btn-sm" id="closeReviewModalBtn">&times;</button>
+      </div>
+      <div id="reviewModalSummary" class="modal-summary"></div>
+      <form id="reviewForm" class="stack">
+        <input type="hidden" id="reviewAppId" />
+        <div class="form-row">
+          <div class="field">
+            <label for="reviewStatus">Compliance Status</label>
+            <select id="reviewStatus" required>
+              <option value="Submitted">Submitted</option>
+              <option value="For Revision">For Revision</option>
+              <option value="Pre-Screened">Pre-Screened (Issue QR Clearance)</option>
+              <option value="Expired">Expired</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="reviewExpiry">Permit Expiry Date (adjust if renewed)</label>
+            <input type="date" id="reviewExpiry" required />
+          </div>
+        </div>
+        <div class="field">
+          <label for="reviewRemarks">Staff Remarks / Revision Notes</label>
+          <textarea id="reviewRemarks" rows="3" placeholder="Enter verification remarks or missing document instructions..."></textarea>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" id="cancelReviewBtn">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Review Decision</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 2: Printable QR Clearance Slip -->
+  <div id="slipModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="slipModalTitle">
+    <div class="modal modal-wide">
+      <div class="modal-head no-print">
+        <h3 id="slipModalTitle">QR-Coded Barangay MSME Clearance Slip</h3>
+        <div class="head-actions">
+          <button type="button" class="btn btn-primary btn-sm" id="printSlipBtn">Print / Save PDF</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="closeSlipModalBtn">&times;</button>
+        </div>
+      </div>
+      <div id="slipPrintArea"></div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: cabuyao-msme-clearance
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: NODE_VERSION
+        value: 24.19.0
+      - key: SESSION_SECRET
+        generateValue: true
