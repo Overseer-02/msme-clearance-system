@@ -1,7 +1,10 @@
 const state = {
   user: null,
   categories: [],
+  businesses: [],
   applications: [],
+  activeDraft: null,
+  activePenaltyRule: null,
   today: ''
 };
 
@@ -17,19 +20,17 @@ function showToast(message, type = 'info') {
 }
 
 async function api(url, options = {}) {
-  const opts = {
-    headers: { 'Content-Type': 'application/json' },
-    ...options
-  };
-  if (opts.body && typeof opts.body !== 'string') {
+  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
+  const headers = isFormData ? { ...(options.headers || {}) } : { 'Content-Type': 'application/json', ...(options.headers || {}) };
+  const opts = { ...options, headers };
+  if (opts.body && !isFormData && typeof opts.body !== 'string') {
     opts.body = JSON.stringify(opts.body);
   }
   const res = await fetch(url, opts);
-  const contentType = res.headers.get('content-type') || '';
-  const data = contentType.includes('application/json') ? await res.json() : await res.text();
+  const ct = res.headers.get('content-type') || '';
+  const data = ct.includes('application/json') ? await res.json() : await res.text();
   if (!res.ok) {
-    const errMsg = (data && data.error) || `Request failed (${res.status})`;
-    throw new Error(errMsg);
+    throw new Error((data && data.error) || `Request failed (${res.status})`);
   }
   return data;
 }
@@ -48,29 +49,24 @@ function formatPhp(num) {
 
 function statusBadge(status) {
   const map = {
-    'Pre-Screened': 'badge-success',
-    'Submitted': 'badge-info',
+    Draft: 'badge-neutral',
+    Submitted: 'badge-info',
     'For Revision': 'badge-warning',
-    'Expired': 'badge-danger'
+    'Pre-Screened': 'badge-success',
+    Expired: 'badge-danger'
   };
   return `<span class="badge ${map[status] || 'badge-neutral'}">${escapeHtml(status)}</span>`;
 }
 
 function complianceBadge(c) {
   if (!c) return '';
-  if (c.complianceState === 'Overdue') {
-    return `<span class="badge badge-danger">${c.daysOverdue}d Overdue</span>`;
-  }
-  if (c.complianceState === 'Due Soon') {
-    return `<span class="badge badge-warning">${c.daysRemaining}d Left</span>`;
-  }
+  if (c.complianceState === 'Overdue') return `<span class="badge badge-danger">${c.daysOverdue}d Overdue</span>`;
+  if (c.complianceState === 'Due Soon') return `<span class="badge badge-warning">${c.daysRemaining}d Left</span>`;
   return `<span class="badge badge-success">${c.daysRemaining}d Left</span>`;
 }
 
 function showView(viewId) {
-  ['authView', 'verifyView', 'msmeView', 'staffView'].forEach(id => {
-    $(id).classList.toggle('hidden', id !== viewId);
-  });
+  ['authView', 'verifyView', 'msmeView', 'staffView'].forEach(id => $(id).classList.toggle('hidden', id !== viewId));
 }
 
 function updateTopbar() {
@@ -84,136 +80,273 @@ function updateTopbar() {
   $('userRoleBadge').textContent = state.user.role;
 }
 
-async function loadCategories() {
-  const data = await api('/api/categories');
-  state.categories = data.categories;
+async function loadCategoriesAndRules() {
+  const [catRes, ruleRes] = await Promise.all([api('/api/categories'), api('/api/penalty-rules')]);
+  state.categories = catRes.categories;
+  state.activePenaltyRule = ruleRes.activeRule;
 
-  // Populate MSME form select
-  const appCat = $('appCategory');
-  appCat.innerHTML = state.categories
+  $('bizCategoryInput').innerHTML = state.categories
     .map(c => `<option value="${c.category_id}">${escapeHtml(c.category_name)} (Fee: ${formatPhp(c.base_fee)})</option>`)
     .join('');
 
-  // Populate Staff filter select
-  const filterCat = $('filterCategory');
-  filterCat.innerHTML =
+  $('filterCategory').innerHTML =
     '<option value="">All Categories</option>' +
     state.categories.map(c => `<option value="${c.category_id}">${escapeHtml(c.category_name)}</option>`).join('');
 
-  // Populate Admin categories list
-  const listEl = $('existingCategoriesList');
-  if (listEl) {
-    listEl.innerHTML = state.categories
+  // Admin panels
+  if ($('existingCategoriesList')) {
+    $('existingCategoriesList').innerHTML = state.categories
       .map(
         c => `
       <div class="app-card">
-        <div class="app-card-title">${escapeHtml(c.category_name)}</div>
-        <div class="app-card-meta">
-          <span>Base Fee: <strong>${formatPhp(c.base_fee)}</strong></span>
-          <span>Monthly Penalty: <strong>${Math.round(c.monthly_penalty_rate * 100)}%</strong></span>
+        <div class="app-card-top">
+          <div>
+            <div class="app-card-title">${escapeHtml(c.category_name)}</div>
+            <div class="muted">Base Fee: <strong>${formatPhp(c.base_fee)}</strong> • ${c.requirement_items.length} mandatory requirements</div>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="startEditCategory(${c.category_id})">Edit</button>
         </div>
-        <div class="muted">Checklist: ${c.required_docs.map(escapeHtml).join(' • ')}</div>
+        <div class="muted">${c.requirement_items.map(i => escapeHtml(i.description)).join(' • ')}</div>
       </div>`
       )
       .join('');
   }
 
-  renderChecklistForSelectedCategory();
-}
-
-function renderChecklistForSelectedCategory() {
-  const catId = Number($('appCategory').value);
-  const cat = state.categories.find(c => c.category_id === catId);
-  const container = $('appChecklistItems');
-  if (!cat) {
-    container.innerHTML = '';
-    return;
-  }
-  container.innerHTML = cat.required_docs
-    .map(
-      (doc, idx) => `
-    <label class="check-item" for="chk_doc_${idx}">
-      <input type="checkbox" id="chk_doc_${idx}" class="doc-check" value="${escapeHtml(doc)}" />
-      <span>${escapeHtml(doc)}</span>
-    </label>`
-    )
-    .join('');
-
-  container.querySelectorAll('.doc-check').forEach(cb => {
-    cb.addEventListener('change', refreshLivePreview);
-  });
-  refreshLivePreview();
-}
-
-async function refreshLivePreview() {
-  const catId = Number($('appCategory').value);
-  const expiry = $('appExpiry').value;
-  const checked = Array.from(document.querySelectorAll('.doc-check:checked')).map(el => el.value);
-  const cat = state.categories.find(c => c.category_id === catId);
-  const total = cat ? cat.required_docs.length : 0;
-  const pct = total === 0 ? 0 : Math.round((checked.length / total) * 100);
-
-  $('checklistCountText').textContent = `${checked.length} / ${total} required`;
-  $('checklistProgressBar').style.width = `${pct}%`;
-  const pill = $('completenessPill');
-  pill.textContent = `${pct}% Checked`;
-  pill.className = `badge ${pct === 100 ? 'badge-success' : 'badge-warning'}`;
-
-  const previewBox = $('liveCountdownBox');
-  if (!expiry || !catId) {
-    previewBox.classList.add('hidden');
-    return;
+  if ($('activePenaltyRuleBanner') && state.activePenaltyRule) {
+    const r = state.activePenaltyRule;
+    $('activePenaltyRuleBanner').innerHTML = `
+      <strong>Active Penalty Rule (#${r.rule_id}):</strong>
+      ${Math.round(r.surcharge_rate * 100)}% per overdue month (effective ${escapeHtml(r.effective_from)})<br />
+      <span class="muted">${escapeHtml(r.notes || '')}</span>`;
+    $('ruleRateInput').value = r.surcharge_rate;
+    $('ruleEffectiveInput').value = r.effective_from;
   }
 
+  if ($('penaltyRuleHistory')) {
+    $('penaltyRuleHistory').innerHTML = ruleRes.history
+      .map(
+        h => `
+      <div class="preview-box" style="padding:8px 10px;font-size:0.82rem;">
+        <strong>${Math.round(h.surcharge_rate * 100)}% / month</strong> • Effective ${escapeHtml(h.effective_from)}
+        ${h.notes ? `<div class="muted">${escapeHtml(h.notes)}</div>` : ''}
+      </div>`
+      )
+      .join('');
+  }
+}
+
+window.startEditCategory = function startEditCategory(categoryId) {
+  const cat = state.categories.find(c => c.category_id === categoryId);
+  if (!cat) return;
+  $('editCategoryId').value = cat.category_id;
+  $('catFormTitle').textContent = `Edit Category: ${cat.category_name}`;
+  $('catName').value = cat.category_name;
+  $('catFee').value = cat.base_fee;
+  $('catDocs').value = cat.requirement_items.map(i => i.description).join('\n');
+  $('cancelEditCatBtn').classList.remove('hidden');
+};
+
+function resetCategoryForm() {
+  $('editCategoryId').value = '';
+  $('catFormTitle').textContent = 'Add New Business Category';
+  $('catName').value = '';
+  $('catFee').value = '600';
+  $('catDocs').value = '';
+  $('cancelEditCatBtn').classList.add('hidden');
+}
+
+async function refreshLiveCountdown() {
+  const catId = Number($('bizCategoryInput').value);
+  const expiry = $('bizExpiryInput').value;
+  const box = $('liveCountdownBox');
+  if (!catId || !expiry) {
+    box.classList.add('hidden');
+    return;
+  }
   try {
     const data = await api('/api/compliance/preview', {
       method: 'POST',
-      body: { category_id: catId, permit_expiry_date: expiry, checked_docs: checked }
+      body: { category_id: catId, permit_expiry: expiry }
     });
     const c = data.compliance;
     if (!c) {
-      previewBox.classList.add('hidden');
+      box.classList.add('hidden');
       return;
     }
     const cls = c.complianceState === 'Overdue' ? 'overdue' : c.complianceState === 'Due Soon' ? 'due-soon' : 'compliant';
-    previewBox.className = `preview-box ${cls}`;
-    previewBox.classList.remove('hidden');
+    box.className = `preview-box ${cls}`;
+    box.classList.remove('hidden');
 
     if (c.complianceState === 'Overdue') {
-      previewBox.innerHTML = `
+      box.innerHTML = `
         <strong>Overdue by ${c.daysOverdue} day(s)</strong> (${c.monthsOverdue} month block${c.monthsOverdue > 1 ? 's' : ''})<br />
         Estimated Surcharge: <strong>${formatPhp(c.estimatedPenalty)}</strong>
-        <span class="muted">(${formatPhp(c.baseFee)} &times; ${Math.round(c.monthlyPenaltyRate * 100)}% &times; ${c.monthsOverdue} mo)</span>`;
+        <span class="muted">(${formatPhp(c.baseFee)} &times; ${Math.round(c.surchargeRate * 100)}% &times; ${c.monthsOverdue} mo)</span>`;
     } else if (c.complianceState === 'Due Soon') {
-      previewBox.innerHTML = `<strong>Renewal Due Soon:</strong> ${c.daysRemaining} day(s) remaining before expiry (${c.permitExpiryDate}). No late penalty.`;
+      box.innerHTML = `<strong>Renewal Due Soon:</strong> ${c.daysRemaining} day(s) left before ${c.permitExpiryDate}. No penalty.`;
     } else {
-      previewBox.innerHTML = `<strong>Compliant Timeline:</strong> ${c.daysRemaining} day(s) remaining until ${c.permitExpiryDate}. No late penalty.`;
+      box.innerHTML = `<strong>Compliant Timeline:</strong> ${c.daysRemaining} day(s) left until ${c.permitExpiryDate}. No penalty.`;
     }
   } catch {
-    previewBox.classList.add('hidden');
+    box.classList.add('hidden');
   }
 }
 
-async function loadMsmeApplications() {
-  const data = await api('/api/applications');
-  state.applications = data.applications;
-  state.today = data.today;
+async function loadMsmeWorkspace() {
+  const [bizRes, appRes] = await Promise.all([api('/api/businesses'), api('/api/applications')]);
+  state.businesses = bizRes.businesses;
+  state.applications = appRes.applications;
+  state.today = appRes.today;
 
-  const totalPenalty = data.applications.reduce((sum, a) => sum + (a.compliance?.estimatedPenalty || 0), 0);
+  const sel = $('bizSelect');
+  if (state.businesses.length === 0) {
+    sel.innerHTML = '<option value="">-- Register a New Business Below --</option>';
+    clearBusinessForm();
+  } else {
+    sel.innerHTML =
+      state.businesses
+        .map(b => `<option value="${b.business_id}">${escapeHtml(b.business_name)} (Brgy. ${escapeHtml(b.barangay)})</option>`)
+        .join('') + '<option value="">+ Register Another Business</option>';
+
+    const currentId = Number($('bizIdInput').value);
+    const chosen = state.businesses.find(b => b.business_id === currentId) || state.businesses[0];
+    if (chosen) {
+      sel.value = String(chosen.business_id);
+      fillBusinessForm(chosen);
+    }
+  }
+
+  const totalPenalty = state.applications
+    .filter(a => a.status !== 'Draft')
+    .reduce((sum, a) => sum + (a.compliance?.estimatedPenalty || 0), 0);
+
   $('msmeKpis').innerHTML = `
-    <div class="kpi-card"><div class="kpi-label">My Applications</div><div class="kpi-value">${data.summary.total}</div><div class="kpi-sub">Total submissions</div></div>
-    <div class="kpi-card"><div class="kpi-label">Pre-Screened</div><div class="kpi-value" style="color:var(--green)">${data.summary.pre_screened}</div><div class="kpi-sub">QR slip issued</div></div>
-    <div class="kpi-card"><div class="kpi-label">Due Soon / Overdue</div><div class="kpi-value" style="color:var(--amber)">${data.summary.due_soon_count + data.summary.overdue_count}</div><div class="kpi-sub">Needs renewal attention</div></div>
-    <div class="kpi-card"><div class="kpi-label">Est. Total Penalty</div><div class="kpi-value" style="color:var(--red)">${formatPhp(totalPenalty)}</div><div class="kpi-sub">Based on overdue days</div></div>
+    <div class="kpi-card"><div class="kpi-label">Registered Businesses</div><div class="kpi-value">${state.businesses.length}</div><div class="kpi-sub">Active profiles</div></div>
+    <div class="kpi-card"><div class="kpi-label">Pre-Screened Valid</div><div class="kpi-value" style="color:var(--green)">${appRes.summary.pre_screened}</div><div class="kpi-sub">Printable QR slips</div></div>
+    <div class="kpi-card"><div class="kpi-label">Due Soon / Overdue</div><div class="kpi-value" style="color:var(--amber)">${appRes.summary.due_soon_count + appRes.summary.overdue_count}</div><div class="kpi-sub">Renewal attention</div></div>
+    <div class="kpi-card"><div class="kpi-label">Est. Surcharges</div><div class="kpi-value" style="color:var(--red)">${formatPhp(totalPenalty)}</div><div class="kpi-sub">Active rate: ${Math.round((appRes.activeRule?.surcharge_rate || 0.25) * 100)}%/mo</div></div>
   `;
 
+  renderMsmeApplicationsList();
+
+  if (state.activeDraft) {
+    const refreshed = state.applications.find(a => a.application_id === state.activeDraft.application_id);
+    if (refreshed && ['Draft', 'For Revision'].includes(refreshed.status)) {
+      renderAttachmentWorkspace(refreshed);
+    } else {
+      state.activeDraft = null;
+      $('attachmentWorkspaceCard').classList.add('hidden');
+    }
+  }
+}
+
+function fillBusinessForm(b) {
+  $('bizIdInput').value = b.business_id;
+  $('bizNameInput').value = b.business_name;
+  $('bizBarangayInput').value = b.barangay;
+  $('bizAddressInput').value = b.address;
+  $('bizCategoryInput').value = b.category_id;
+  $('bizExpiryInput').value = b.permit_expiry;
+  $('startDraftBtn').disabled = false;
+  refreshLiveCountdown();
+}
+
+function clearBusinessForm() {
+  $('bizIdInput').value = '';
+  $('bizNameInput').value = '';
+  $('bizAddressInput').value = '';
+  $('bizBarangayInput').value = state.user?.barangay || 'Banay-banay';
+  const dt = new Date();
+  dt.setDate(dt.getDate() + 90);
+  $('bizExpiryInput').value = dt.toISOString().slice(0, 10);
+  $('startDraftBtn').disabled = true;
+  refreshLiveCountdown();
+}
+
+function renderAttachmentWorkspace(app) {
+  state.activeDraft = app;
+  $('attachmentWorkspaceCard').classList.remove('hidden');
+  $('activeDraftLabel').textContent = `${app.reference_code} • ${app.business_name} (${app.status})`;
+  $('checklistProgressBar').style.width = `${app.completeness_pct}%`;
+
+  const pill = $('completenessPill');
+  pill.textContent = `${app.matched_count}/${app.total_required} Attached (${app.completeness_pct}%)`;
+  pill.className = `badge ${app.is_complete ? 'badge-success' : 'badge-warning'}`;
+
+  const missingBox = $('missingItemsBanner');
+  if (app.missing_items.length > 0) {
+    missingBox.classList.remove('hidden');
+    missingBox.innerHTML = `<strong>Missing Mandatory Requirements:</strong> ${app.missing_items.map(escapeHtml).join(', ')}`;
+  } else {
+    missingBox.classList.add('hidden');
+  }
+
+  $('docUploadRows').innerHTML = app.checklist
+    .map(
+      item => `
+    <div class="doc-upload-row">
+      <div class="doc-upload-top">
+        <div>
+          <strong>${escapeHtml(item.description)}</strong>
+          ${item.is_mandatory ? '<span class="badge badge-neutral" style="margin-left:6px;">Mandatory</span>' : ''}
+        </div>
+        ${
+          item.is_provided
+            ? `<span class="badge badge-success">Attached</span>`
+            : `<span class="badge badge-danger">Missing</span>`
+        }
+      </div>
+      <div class="doc-upload-controls">
+        <input type="file" class="doc-file-input" id="file_item_${item.item_id}" accept=".pdf,.jpg,.jpeg,.png,.txt" />
+        <button type="button" class="btn btn-secondary btn-sm" onclick="uploadRequirementFile(${app.application_id}, ${item.item_id})">
+          ${item.is_provided ? 'Replace File' : 'Attach File'}
+        </button>
+        ${
+          item.document_id
+            ? `<a href="/api/documents/${item.document_id}/file" target="_blank" class="link-btn" style="font-size:0.82rem;">View (${escapeHtml(item.original_name)})</a>`
+            : ''
+        }
+      </div>
+    </div>`
+    )
+    .join('');
+}
+
+window.uploadRequirementFile = async function uploadRequirementFile(appId, itemId) {
+  const input = $(`file_item_${itemId}`);
+  if (!input || !input.files || !input.files[0]) {
+    showToast('Please choose a PDF, JPG, PNG, or TXT file first.', 'error');
+    return;
+  }
+  const fd = new FormData();
+  fd.append('item_id', String(itemId));
+  fd.append('file', input.files[0]);
+
+  try {
+    const data = await api(`/api/applications/${appId}/documents`, { method: 'POST', body: fd });
+    showToast('Document attached!', 'success');
+    renderAttachmentWorkspace(data.application);
+    await loadMsmeWorkspace();
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+};
+
+window.openDraftEditor = function openDraftEditor(appId) {
+  const app = state.applications.find(a => a.application_id === appId);
+  if (!app) return;
+  renderAttachmentWorkspace(app);
+  $('attachmentWorkspaceCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+};
+
+function renderMsmeApplicationsList() {
   const list = $('msmeAppsList');
-  if (data.applications.length === 0) {
-    list.innerHTML = '<p class="muted">No pre-screening applications yet. Complete the form on the left to submit your first MSME application.</p>';
+  if (state.applications.length === 0) {
+    list.innerHTML = '<p class="muted">No applications yet. Save a business profile on the left and click <strong>Attach Docs for This Business</strong>.</p>';
     return;
   }
 
-  list.innerHTML = data.applications
+  list.innerHTML = state.applications
     .map(
       app => `
     <div class="app-card">
@@ -229,17 +362,21 @@ async function loadMsmeApplications() {
       </div>
       <div class="app-card-meta">
         <span>Brgy. ${escapeHtml(app.barangay)}</span>
-        <span>Checklist: <strong>${app.completeness_pct}%</strong></span>
-        <span>Expiry: <strong>${escapeHtml(app.permit_expiry_date)}</strong></span>
+        <span>Docs: <strong>${app.matched_count}/${app.total_required} (${app.completeness_pct}%)</strong></span>
+        <span>Expiry: <strong>${escapeHtml(app.permit_expiry)}</strong></span>
         <span>Est. Penalty: <strong>${formatPhp(app.compliance.estimatedPenalty)}</strong></span>
       </div>
-      ${app.staff_remarks ? `<div class="app-card-remarks"><strong>Remarks:</strong> ${escapeHtml(app.staff_remarks)}</div>` : ''}
+      ${app.remarks ? `<div class="app-card-remarks"><strong>Remarks:</strong> ${escapeHtml(app.remarks)}</div>` : ''}
       <div class="app-card-actions">
-        <button type="button" class="btn btn-primary btn-sm" onclick="openSlipModal(${app.app_id})">View QR Slip</button>
         ${
-          app.status === 'For Revision'
-            ? `<button type="button" class="btn btn-secondary btn-sm" onclick="resubmitApp(${app.app_id})">Resubmit Application</button>`
+          ['Draft', 'For Revision'].includes(app.status)
+            ? `<button type="button" class="btn btn-primary btn-sm" onclick="openDraftEditor(${app.application_id})">Attach Docs &amp; Submit</button>`
             : ''
+        }
+        ${
+          app.clearance_slip
+            ? `<button type="button" class="btn btn-primary btn-sm" onclick="openSlipModal(${app.application_id})">Print QR Clearance Slip</button>`
+            : `<span class="muted" style="font-size:0.8rem;">QR slip issued once marked Pre-Screened.</span>`
         }
       </div>
     </div>`
@@ -253,16 +390,18 @@ async function loadStaffQueue() {
   if ($('filterBarangay').value) params.set('barangay', $('filterBarangay').value);
   if ($('filterCategory').value) params.set('category_id', $('filterCategory').value);
   if ($('filterStatus').value) params.set('status', $('filterStatus').value);
+  if ($('filterFromDate').value) params.set('from_date', $('filterFromDate').value);
+  if ($('filterToDate').value) params.set('to_date', $('filterToDate').value);
 
   const data = await api(`/api/applications?${params.toString()}`);
   state.applications = data.applications;
   state.today = data.today;
 
   $('staffKpis').innerHTML = `
-    <div class="kpi-card"><div class="kpi-label">Filtered Applications</div><div class="kpi-value">${data.summary.total}</div><div class="kpi-sub">Across Cabuyao barangays</div></div>
-    <div class="kpi-card"><div class="kpi-label">Pending Queue</div><div class="kpi-value" style="color:var(--blue)">${data.summary.submitted + data.summary.for_revision}</div><div class="kpi-sub">${data.summary.submitted} Submitted, ${data.summary.for_revision} Revision</div></div>
+    <div class="kpi-card"><div class="kpi-label">Filtered Applications</div><div class="kpi-value">${data.summary.total}</div><div class="kpi-sub">Queue records</div></div>
+    <div class="kpi-card"><div class="kpi-label">Needs Review</div><div class="kpi-value" style="color:var(--blue)">${data.summary.submitted + data.summary.for_revision}</div><div class="kpi-sub">${data.summary.submitted} Submitted, ${data.summary.for_revision} Revision</div></div>
     <div class="kpi-card"><div class="kpi-label">Pre-Screened Valid</div><div class="kpi-value" style="color:var(--green)">${data.summary.pre_screened}</div><div class="kpi-sub">Active QR clearances</div></div>
-    <div class="kpi-card"><div class="kpi-label">Overdue / Expired</div><div class="kpi-value" style="color:var(--red)">${data.summary.overdue_count}</div><div class="kpi-sub">${data.summary.expired} expired status</div></div>
+    <div class="kpi-card"><div class="kpi-label">Overdue / Expired</div><div class="kpi-value" style="color:var(--red)">${data.summary.overdue_count}</div><div class="kpi-sub">Rate: ${Math.round((data.activeRule?.surcharge_rate || 0.25) * 100)}%/mo</div></div>
   `;
 
   const tbody = $('staffQueueBody');
@@ -278,23 +417,27 @@ async function loadStaffQueue() {
       <td class="mono"><strong>${escapeHtml(app.reference_code)}</strong></td>
       <td>
         <strong>${escapeHtml(app.business_name)}</strong><br />
-        <span class="muted">${escapeHtml(app.owner_name)} • ${escapeHtml(app.contact_number)}</span>
+        <span class="muted">${escapeHtml(app.owner_name)} • ${escapeHtml(app.contact_no)}</span>
       </td>
       <td>
         Brgy. ${escapeHtml(app.barangay)}<br />
         <span class="muted">${escapeHtml(app.category_name)}</span>
       </td>
-      <td><span class="badge ${app.is_complete ? 'badge-success' : 'badge-warning'}">${app.completeness_pct}%</span></td>
+      <td><span class="badge ${app.is_complete ? 'badge-success' : 'badge-warning'}">${app.matched_count}/${app.total_required} Docs</span></td>
       <td>
-        <div>${escapeHtml(app.permit_expiry_date)}</div>
+        <div>${escapeHtml(app.permit_expiry)}</div>
         ${complianceBadge(app.compliance)}
       </td>
       <td class="mono"><strong>${formatPhp(app.compliance.estimatedPenalty)}</strong></td>
       <td>${statusBadge(app.status)}</td>
       <td>
         <div style="display:flex;gap:6px;flex-wrap:wrap">
-          <button type="button" class="btn btn-primary btn-sm" onclick="openReviewModal(${app.app_id})">Review</button>
-          <button type="button" class="btn btn-secondary btn-sm" onclick="openSlipModal(${app.app_id})">QR Slip</button>
+          <button type="button" class="btn btn-primary btn-sm" onclick="openReviewModal(${app.application_id})">Review</button>
+          ${
+            app.clearance_slip
+              ? `<button type="button" class="btn btn-secondary btn-sm" onclick="openSlipModal(${app.application_id})">QR Slip</button>`
+              : ''
+          }
         </div>
       </td>
     </tr>`
@@ -303,17 +446,32 @@ async function loadStaffQueue() {
 }
 
 window.openReviewModal = function openReviewModal(appId) {
-  const app = state.applications.find(a => a.app_id === appId);
+  const app = state.applications.find(a => a.application_id === appId);
   if (!app) return;
-  $('reviewAppId').value = app.app_id;
-  $('reviewStatus').value = app.stored_status;
-  $('reviewExpiry').value = app.permit_expiry_date;
-  $('reviewRemarks').value = app.staff_remarks || '';
+  $('reviewAppId').value = app.application_id;
+  $('reviewStatus').value = app.stored_status === 'Draft' ? 'Submitted' : app.stored_status;
+  $('reviewExpiry').value = app.permit_expiry;
+  $('reviewRemarks').value = app.remarks || '';
   $('reviewModalSummary').innerHTML = `
     <strong>${escapeHtml(app.business_name)}</strong> (${escapeHtml(app.reference_code)})<br />
     Owner: ${escapeHtml(app.owner_name)} • Brgy. ${escapeHtml(app.barangay)} • ${escapeHtml(app.category_name)}<br />
-    Checked Docs (${app.checked_docs.length}/${app.required_docs.length}): ${app.checked_docs.map(escapeHtml).join(', ')}<br />
     Compliance: <strong>${escapeHtml(app.compliance.complianceState)}</strong> • Est. Penalty: <strong>${formatPhp(app.compliance.estimatedPenalty)}</strong>
+  `;
+  $('reviewDocsList').innerHTML = `
+    <div class="field"><label>Attached Requirement Documents (${app.matched_count}/${app.total_required})</label></div>
+    ${app.checklist
+      .map(
+        it => `
+      <div class="doc-upload-top" style="padding:7px 10px;border:1px solid var(--border);border-radius:8px;">
+        <span>${escapeHtml(it.description)}</span>
+        ${
+          it.document_id
+            ? `<a href="/api/documents/${it.document_id}/file" target="_blank" class="link-btn" style="font-size:0.84rem;">Open (${escapeHtml(it.original_name)})</a>`
+            : `<span class="badge badge-danger">Missing</span>`
+        }
+      </div>`
+      )
+      .join('')}
   `;
   $('reviewModal').classList.remove('hidden');
 };
@@ -336,34 +494,24 @@ window.openSlipModal = async function openSlipModal(appId) {
             <div><strong>Owner / Representative:</strong> ${escapeHtml(a.owner_name)}</div>
             <div><strong>Business Category:</strong> ${escapeHtml(a.category_name)}</div>
             <div><strong>Business Address:</strong> ${escapeHtml(a.address)}</div>
-            <div><strong>Checklist Completeness:</strong> ${a.completeness_pct}% (${a.checked_docs.length}/${a.required_docs.length} Required Docs)</div>
-            <div><strong>Permit Expiry Date:</strong> ${escapeHtml(a.permit_expiry_date)} (${complianceBadge(a.compliance)})</div>
-            <div><strong>Estimated Penalty:</strong> ${formatPhp(a.compliance.estimatedPenalty)}</div>
+            <div><strong>Documents Verified:</strong> ${a.matched_count}/${a.total_required} Attached (${a.completeness_pct}%)</div>
+            <div><strong>Valid Until / Expiry:</strong> ${escapeHtml(a.clearance_slip.valid_until)} ${complianceBadge(a.compliance)}</div>
+            <div><strong>Estimated Surcharge:</strong> ${formatPhp(a.compliance.estimatedPenalty)}</div>
             <div><strong>Clearance Status:</strong> ${statusBadge(a.status)}</div>
-            ${a.staff_remarks ? `<div><strong>Remarks:</strong> ${escapeHtml(a.staff_remarks)}</div>` : ''}
+            ${a.remarks ? `<div><strong>Remarks:</strong> ${escapeHtml(a.remarks)}</div>` : ''}
           </div>
           <div class="slip-qr">
             <img src="${data.qrDataUrl}" alt="Verification QR Code for ${escapeHtml(a.reference_code)}" />
             <div style="font-weight:700;font-size:0.84rem;color:var(--navy)">Scan to Verify Live Status</div>
-            <div class="mono muted" style="word-break:break-all;font-size:0.72rem;margin-top:4px">${escapeHtml(data.verifyUrl)}</div>
+            <div class="mono muted slip-url">${escapeHtml(data.verifyUrl)}</div>
           </div>
         </div>
         <div class="slip-footer">
           <span>Pre-screening verification only; does not replace official City BPLO Mayor's Permit.</span>
-          <span>Reviewed By: ${escapeHtml(a.reviewed_by_name || 'Pending Review')}</span>
+          <span>Reviewed By: ${escapeHtml(a.reviewed_by_name || 'Compliance Officer')}</span>
         </div>
       </div>`;
     $('slipModal').classList.remove('hidden');
-  } catch (err) {
-    showToast(err.message, 'error');
-  }
-};
-
-window.resubmitApp = async function resubmitApp(appId) {
-  try {
-    await api(`/api/applications/${appId}/resubmit`, { method: 'PATCH', body: {} });
-    showToast('Application resubmitted to compliance queue.', 'success');
-    await loadMsmeApplications();
   } catch (err) {
     showToast(err.message, 'error');
   }
@@ -379,13 +527,13 @@ async function runPublicVerify(tokenOrRef) {
     const data = await api(`/api/public/verify/${encodeURIComponent(tokenOrRef)}`);
     const r = data.record;
     let bannerClass = 'pending';
-    let bannerTitle = `STATUS: ${r.status.toUpperCase()} (NOT YET CLEARED)`;
-    if (r.status === 'Pre-Screened') {
+    let bannerTitle = `STATUS: ${r.status.toUpperCase()} (NO CLEARANCE SLIP ISSUED)`;
+    if (data.valid && r.status === 'Pre-Screened') {
       bannerClass = 'valid';
       bannerTitle = 'VALID PRE-SCREENED CLEARANCE SLIP';
-    } else if (r.status === 'Expired') {
+    } else if (r.status === 'Expired' || (r.clearance_slip && !data.valid)) {
       bannerClass = 'expired';
-      bannerTitle = 'EXPIRED CLEARANCE / PERMIT RENEWAL OVERDUE';
+      bannerTitle = 'EXPIRED OR INVALID CLEARANCE SLIP';
     }
 
     container.innerHTML = `
@@ -405,15 +553,18 @@ async function runPublicVerify(tokenOrRef) {
             <div><strong>Barangay:</strong> Brgy. ${escapeHtml(r.barangay)}</div>
             <div><strong>Address:</strong> ${escapeHtml(r.address)}</div>
             <div><strong>Business Category:</strong> ${escapeHtml(r.category_name)}</div>
-            <div><strong>Checklist Completeness:</strong> ${r.completeness_pct}%</div>
-            <div><strong>Permit Expiry Date:</strong> ${escapeHtml(r.permit_expiry_date)} ${complianceBadge(r.compliance)}</div>
-            <div><strong>Estimated Renewal Penalty:</strong> ${formatPhp(r.compliance.estimatedPenalty)}</div>
+            <div><strong>Attachments Complete:</strong> ${r.completeness_pct}%</div>
+            <div><strong>Permit Expiry Date:</strong> ${escapeHtml(r.permit_expiry)} ${complianceBadge(r.compliance)}</div>
+            <div><strong>Estimated Renewal Surcharge:</strong> ${formatPhp(r.compliance.estimatedPenalty)}</div>
             <div><strong>Reviewed By:</strong> ${escapeHtml(r.reviewed_by_name || 'Pending Review')}</div>
-            ${r.staff_remarks ? `<div><strong>Remarks:</strong> ${escapeHtml(r.staff_remarks)}</div>` : ''}
+            ${r.remarks ? `<div><strong>Remarks:</strong> ${escapeHtml(r.remarks)}</div>` : ''}
           </div>
           <div class="slip-qr">
-            <img src="${data.qrDataUrl}" alt="QR Code" />
-            <div class="mono muted" style="font-size:0.74rem;word-break:break-all">${escapeHtml(r.verification_token)}</div>
+            ${
+              data.qrDataUrl
+                ? `<img src="${data.qrDataUrl}" alt="QR Code" /><div class="mono muted slip-url">${escapeHtml(r.verification_token)}</div>`
+                : `<div class="muted" style="padding:20px 8px;">No QR clearance slip issued yet.</div>`
+            }
           </div>
         </div>
       </div>`;
@@ -431,7 +582,7 @@ async function runPublicVerify(tokenOrRef) {
 
 async function enterDashboard() {
   updateTopbar();
-  await loadCategories();
+  await loadCategoriesAndRules();
 
   if (!state.user) {
     showView('authView');
@@ -440,28 +591,20 @@ async function enterDashboard() {
 
   if (state.user.role === 'msme') {
     showView('msmeView');
-    $('appOwnerName').value = state.user.full_name;
-    $('appBarangay').value = state.user.barangay;
-    if (!$('appExpiry').value) {
-      const dt = new Date();
-      dt.setDate(dt.getDate() + 90);
-      $('appExpiry').value = dt.toISOString().slice(0, 10);
-      refreshLivePreview();
-    }
-    await loadMsmeApplications();
+    await loadMsmeWorkspace();
   } else {
     showView('staffView');
     const isAdmin = state.user.role === 'admin';
     $('staffPortalTitle').textContent = isAdmin
       ? 'Barangay Admin Portal • Compliance Queue & Rules'
       : 'Compliance Staff Queue • MSME Pre-Screening';
-    $('toggleCategoriesPanelBtn').classList.toggle('hidden', !isAdmin);
-    if (!isAdmin) $('adminCategoriesCard').classList.add('hidden');
+    $('toggleAdminPanelBtn').classList.toggle('hidden', !isAdmin);
+    if (!isAdmin) $('adminManageCard').classList.add('hidden');
     await loadStaffQueue();
   }
 }
 
-// Event Wiring
+// Event bindings
 document.querySelectorAll('[data-auth-tab]').forEach(btn => {
   btn.addEventListener('click', () => {
     const mode = btn.getAttribute('data-auth-tab');
@@ -473,7 +616,7 @@ document.querySelectorAll('[data-auth-tab]').forEach(btn => {
 });
 
 document.querySelectorAll('[data-demo-email]').forEach(btn => {
-  btn.addEventListener('click', async () => {
+  btn.addEventListener('click', () => {
     $('loginEmail').value = btn.getAttribute('data-demo-email');
     $('loginPassword').value = btn.getAttribute('data-demo-pass');
     $('loginForm').requestSubmit();
@@ -503,12 +646,13 @@ $('registerForm').addEventListener('submit', async e => {
       body: {
         full_name: $('regName').value,
         barangay: $('regBarangay').value,
+        contact_no: $('regContact').value,
         email: $('regEmail').value,
         password: $('regPassword').value
       }
     });
     state.user = data.user;
-    showToast('MSME account created successfully!', 'success');
+    showToast('MSME account created!', 'success');
     await enterDashboard();
   } catch (err) {
     showToast(err.message, 'error');
@@ -518,6 +662,7 @@ $('registerForm').addEventListener('submit', async e => {
 $('logoutBtn').addEventListener('click', async () => {
   await api('/api/auth/logout', { method: 'POST' });
   state.user = null;
+  state.activeDraft = null;
   updateTopbar();
   showView('authView');
   showToast('Signed out.');
@@ -525,23 +670,17 @@ $('logoutBtn').addEventListener('click', async () => {
 
 $('brandLink').addEventListener('click', async e => {
   e.preventDefault();
-  if (window.location.pathname.startsWith('/verify')) {
-    window.history.pushState({}, '', '/');
-  }
+  if (window.location.pathname.startsWith('/verify')) window.history.pushState({}, '', '/');
   await enterDashboard();
 });
 
 $('navVerifyBtn').addEventListener('click', () => {
   showView('verifyView');
-  if (!$('verifyResultContainer').innerHTML) {
-    runPublicVerify('MSME-2026-DEMO01');
-  }
+  if (!$('verifyResultContainer').innerHTML) runPublicVerify('MSME-2026-DEMO01');
 });
 
 $('backFromVerifyBtn').addEventListener('click', async () => {
-  if (window.location.pathname.startsWith('/verify')) {
-    window.history.pushState({}, '', '/');
-  }
+  if (window.location.pathname.startsWith('/verify')) window.history.pushState({}, '', '/');
   await enterDashboard();
 });
 
@@ -561,39 +700,77 @@ document.querySelectorAll('[data-verify-key]').forEach(btn => {
   btn.addEventListener('click', () => runPublicVerify(btn.getAttribute('data-verify-key')));
 });
 
-$('appCategory').addEventListener('change', renderChecklistForSelectedCategory);
-$('appExpiry').addEventListener('change', refreshLivePreview);
+// MSME Business Profile & Draft Workflow
+$('bizSelect').addEventListener('change', () => {
+  const id = Number($('bizSelect').value);
+  const found = state.businesses.find(b => b.business_id === id);
+  if (found) fillBusinessForm(found);
+  else clearBusinessForm();
+});
 
-$('msmeAppForm').addEventListener('submit', async e => {
+$('newBizBtn').addEventListener('click', () => {
+  $('bizSelect').value = '';
+  clearBusinessForm();
+});
+
+$('bizCategoryInput').addEventListener('change', refreshLiveCountdown);
+$('bizExpiryInput').addEventListener('change', refreshLiveCountdown);
+
+$('bizProfileForm').addEventListener('submit', async e => {
   e.preventDefault();
-  const checkedDocs = Array.from(document.querySelectorAll('.doc-check:checked')).map(el => el.value);
+  const id = $('bizIdInput').value;
+  const payload = {
+    business_name: $('bizNameInput').value,
+    barangay: $('bizBarangayInput').value,
+    address: $('bizAddressInput').value,
+    category_id: Number($('bizCategoryInput').value),
+    permit_expiry: $('bizExpiryInput').value
+  };
   try {
-    await api('/api/applications', {
-      method: 'POST',
-      body: {
-        business_name: $('appBusinessName').value,
-        owner_name: $('appOwnerName').value,
-        barangay: $('appBarangay').value,
-        address: $('appAddress').value,
-        contact_number: $('appContact').value,
-        category_id: Number($('appCategory').value),
-        permit_expiry_date: $('appExpiry').value,
-        checked_docs: checkedDocs
-      }
-    });
-    showToast('Pre-screening application submitted!', 'success');
-    $('appBusinessName').value = '';
-    $('appAddress').value = '';
-    document.querySelectorAll('.doc-check').forEach(cb => { cb.checked = false; });
-    refreshLivePreview();
-    await loadMsmeApplications();
+    if (id) {
+      await api(`/api/businesses/${id}`, { method: 'PATCH', body: payload });
+      showToast('Business profile updated!', 'success');
+    } else {
+      const res = await api('/api/businesses', { method: 'POST', body: payload });
+      $('bizIdInput').value = res.business.business_id;
+      showToast('Business profile registered!', 'success');
+    }
+    await loadMsmeWorkspace();
   } catch (err) {
     showToast(err.message, 'error');
   }
 });
 
-// Staff filters
-['filterBarangay', 'filterCategory', 'filterStatus'].forEach(id => {
+$('startDraftBtn').addEventListener('click', async () => {
+  const bizId = Number($('bizIdInput').value);
+  if (!bizId) {
+    showToast('Save the business profile first.', 'error');
+    return;
+  }
+  try {
+    const res = await api('/api/applications/draft', { method: 'POST', body: { business_id: bizId } });
+    renderAttachmentWorkspace(res.application);
+    await loadMsmeWorkspace();
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+});
+
+$('submitDraftBtn').addEventListener('click', async () => {
+  if (!state.activeDraft) return;
+  try {
+    await api(`/api/applications/${state.activeDraft.application_id}/submit`, { method: 'POST', body: {} });
+    showToast('Application submitted to compliance queue!', 'success');
+    state.activeDraft = null;
+    $('attachmentWorkspaceCard').classList.add('hidden');
+    await loadMsmeWorkspace();
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+});
+
+// Staff Filters & CSV
+['filterBarangay', 'filterCategory', 'filterStatus', 'filterFromDate', 'filterToDate'].forEach(id => {
   $(id).addEventListener('change', loadStaffQueue);
 });
 $('filterSearch').addEventListener('input', () => {
@@ -605,6 +782,8 @@ $('clearFiltersBtn').addEventListener('click', () => {
   $('filterBarangay').value = '';
   $('filterCategory').value = '';
   $('filterStatus').value = '';
+  $('filterFromDate').value = '';
+  $('filterToDate').value = '';
   loadStaffQueue();
 });
 
@@ -613,36 +792,59 @@ $('exportCsvBtn').addEventListener('click', () => {
   if ($('filterBarangay').value) params.set('barangay', $('filterBarangay').value);
   if ($('filterCategory').value) params.set('category_id', $('filterCategory').value);
   if ($('filterStatus').value) params.set('status', $('filterStatus').value);
+  if ($('filterFromDate').value) params.set('from_date', $('filterFromDate').value);
+  if ($('filterToDate').value) params.set('to_date', $('filterToDate').value);
   window.location.href = `/api/reports/export.csv?${params.toString()}`;
 });
 
-// Admin Category panel
-$('toggleCategoriesPanelBtn').addEventListener('click', () => {
-  $('adminCategoriesCard').classList.toggle('hidden');
-});
-$('closeCategoriesBtn').addEventListener('click', () => {
-  $('adminCategoriesCard').classList.add('hidden');
-});
-$('addCategoryForm').addEventListener('submit', async e => {
+// Admin Rules & Checklists
+$('toggleAdminPanelBtn').addEventListener('click', () => $('adminManageCard').classList.toggle('hidden'));
+$('closeAdminPanelBtn').addEventListener('click', () => $('adminManageCard').classList.add('hidden'));
+$('cancelEditCatBtn').addEventListener('click', resetCategoryForm);
+
+$('penaltyRuleForm').addEventListener('submit', async e => {
   e.preventDefault();
-  const docs = $('catDocs')
+  try {
+    await api('/api/penalty-rules', {
+      method: 'POST',
+      body: {
+        surcharge_rate: Number($('ruleRateInput').value),
+        effective_from: $('ruleEffectiveInput').value,
+        notes: $('ruleNotesInput').value
+      }
+    });
+    showToast('Penalty rule updated!', 'success');
+    $('ruleNotesInput').value = '';
+    await loadCategoriesAndRules();
+    await loadStaffQueue();
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+});
+
+$('categoryManageForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const editId = $('editCategoryId').value;
+  const items = $('catDocs')
     .value.split('\n')
     .map(s => s.trim())
     .filter(Boolean);
   try {
-    await api('/api/categories', {
-      method: 'POST',
-      body: {
-        category_name: $('catName').value,
-        base_fee: Number($('catFee').value),
-        monthly_penalty_rate: Number($('catRate').value),
-        required_docs: docs
-      }
-    });
-    showToast('Business category added!', 'success');
-    $('catName').value = '';
-    $('catDocs').value = '';
-    await loadCategories();
+    if (editId) {
+      await api(`/api/categories/${editId}`, {
+        method: 'PUT',
+        body: { category_name: $('catName').value, base_fee: Number($('catFee').value), requirement_items: items }
+      });
+      showToast('Category & checklist updated!', 'success');
+    } else {
+      await api('/api/categories', {
+        method: 'POST',
+        body: { category_name: $('catName').value, base_fee: Number($('catFee').value), requirement_items: items }
+      });
+      showToast('Business category added!', 'success');
+    }
+    resetCategoryForm();
+    await loadCategoriesAndRules();
   } catch (err) {
     showToast(err.message, 'error');
   }
@@ -659,12 +861,12 @@ $('reviewForm').addEventListener('submit', async e => {
       method: 'PATCH',
       body: {
         status: $('reviewStatus').value,
-        permit_expiry_date: $('reviewExpiry').value,
-        staff_remarks: $('reviewRemarks').value
+        permit_expiry: $('reviewExpiry').value,
+        remarks: $('reviewRemarks').value
       }
     });
     $('reviewModal').classList.add('hidden');
-    showToast('Application status updated.', 'success');
+    showToast('Compliance review saved!', 'success');
     await loadStaffQueue();
   } catch (err) {
     showToast(err.message, 'error');
@@ -674,7 +876,7 @@ $('reviewForm').addEventListener('submit', async e => {
 $('closeSlipModalBtn').addEventListener('click', () => $('slipModal').classList.add('hidden'));
 $('printSlipBtn').addEventListener('click', () => window.print());
 
-// Initial Boot
+// Boot
 (async function init() {
   try {
     const me = await api('/api/auth/me');
@@ -683,12 +885,12 @@ $('printSlipBtn').addEventListener('click', () => window.print());
 
     const pathMatch = /^\/verify\/([^/]+)\/?$/.exec(window.location.pathname);
     if (pathMatch) {
-      await loadCategories();
+      await loadCategoriesAndRules();
       await runPublicVerify(decodeURIComponent(pathMatch[1]));
       return;
     }
     if (window.location.pathname === '/verify') {
-      await loadCategories();
+      await loadCategoriesAndRules();
       await runPublicVerify('MSME-2026-DEMO01');
       return;
     }

@@ -1,8 +1,7 @@
 const crypto = require('crypto');
 
 /**
- * Return today's date as YYYY-MM-DD in Asia/Manila (UTC+8) so local
- * Philippine business renewal cutoffs stay consistent across servers.
+ * Return today's date as YYYY-MM-DD in Asia/Manila (UTC+8).
  */
 function getManilaToday() {
   const parts = new Intl.DateTimeFormat('en-CA', {
@@ -30,39 +29,63 @@ function parseUtcDate(yyyyMmDd) {
 }
 
 /**
- * Deterministic Document-Completeness Checker.
- * Validates submitted checklist items against the business category's requirements.
+ * Check completeness against RequirementItem list and SubmittedDocument rows.
+ * Supports either:
+ *   - array of RequirementItem objects { item_id, description, is_mandatory }
+ *     matched against submittedDocs [{ item_id, is_provided, file_path }]
+ *   - OR simple string arrays for unit testing.
  */
-function evaluateDocumentCompleteness(requiredDocs, checkedDocs) {
-  const required = Array.isArray(requiredDocs) ? requiredDocs.map(String) : [];
-  const checkedSet = new Set(Array.isArray(checkedDocs) ? checkedDocs.map(String) : []);
-  const matchedDocs = required.filter(doc => checkedSet.has(doc));
-  const missingDocs = required.filter(doc => !checkedSet.has(doc));
-  const totalRequired = required.length;
-  const matchedCount = matchedDocs.length;
+function checkApplicationCompleteness(requirementItems, submittedDocs) {
+  const items = Array.isArray(requirementItems) ? requirementItems : [];
+  const docs = Array.isArray(submittedDocs) ? submittedDocs : [];
+
+  const mandatoryItems = items.filter(it => (typeof it === 'object' ? it.is_mandatory !== 0 && it.is_mandatory !== false : true));
+  const providedByItemId = new Map();
+  const providedByDesc = new Set();
+
+  for (const d of docs) {
+    if (typeof d === 'string') {
+      providedByDesc.add(d);
+    } else if (d && d.is_provided && d.file_path) {
+      providedByItemId.set(Number(d.item_id), d);
+    }
+  }
+
+  const missingItems = [];
+  let matchedCount = 0;
+
+  for (const item of mandatoryItems) {
+    if (typeof item === 'string') {
+      if (providedByDesc.has(item)) matchedCount++;
+      else missingItems.push(item);
+    } else {
+      if (providedByItemId.has(Number(item.item_id))) matchedCount++;
+      else missingItems.push(item.description);
+    }
+  }
+
+  const totalRequired = mandatoryItems.length;
   const completenessPct = totalRequired === 0 ? 100 : Math.round((matchedCount / totalRequired) * 100);
 
   return {
     totalRequired,
     matchedCount,
-    matchedDocs,
-    missingDocs,
+    missingItems,
     completenessPct,
-    isComplete: totalRequired > 0 && missingDocs.length === 0
+    isComplete: totalRequired > 0 && missingItems.length === 0
   };
 }
 
 /**
- * Deterministic Renewal Deadline & Penalty Countdown Calculator.
- * Formula when overdue:
- *   days_overdue = |days_remaining|
- *   months_overdue = ceil(days_overdue / 30)
- *   estimated_penalty = base_fee * monthly_penalty_rate * months_overdue
+ * RenewalCalculator service matching UML Class Diagram:
+ *   + daysRemaining(): int
+ *   + daysOverdue(): int
+ *   + estimateSurcharge(): double
  */
-function computeComplianceMetrics({
+function computeRenewalMetrics({
   permitExpiryDate,
   baseFee = 500,
-  monthlyPenaltyRate = 0.25,
+  surchargeRate = 0.25,
   referenceDate = getManilaToday()
 }) {
   const expiryTs = parseUtcDate(permitExpiryDate);
@@ -71,48 +94,52 @@ function computeComplianceMetrics({
     throw new Error('Invalid date format; expected YYYY-MM-DD.');
   }
 
-  const daysRemaining = Math.floor((expiryTs - todayTs) / 86400000);
+  const diffDays = Math.floor((expiryTs - todayTs) / 86400000);
+  const daysRemaining = diffDays >= 0 ? diffDays : 0;
+  const daysOverdue = diffDays < 0 ? Math.abs(diffDays) : 0;
+  const monthsOverdue = daysOverdue > 0 ? Math.ceil(daysOverdue / 30) : 0;
+
   const fee = Number(baseFee) || 0;
-  const rate = Number(monthlyPenaltyRate) || 0;
+  const rate = Number(surchargeRate) || 0;
+  const estimatedPenalty = daysOverdue > 0 ? Number((fee * rate * monthsOverdue).toFixed(2)) : 0;
 
-  if (daysRemaining >= 0) {
-    return {
-      referenceDate,
-      permitExpiryDate,
-      daysRemaining,
-      daysOverdue: 0,
-      monthsOverdue: 0,
-      baseFee: fee,
-      monthlyPenaltyRate: rate,
-      estimatedPenalty: 0,
-      complianceState: daysRemaining <= 30 ? 'Due Soon' : 'Compliant'
-    };
-  }
-
-  const daysOverdue = Math.abs(daysRemaining);
-  const monthsOverdue = Math.ceil(daysOverdue / 30);
-  const estimatedPenalty = Number((fee * rate * monthsOverdue).toFixed(2));
+  let complianceState = 'Compliant';
+  if (daysOverdue > 0) complianceState = 'Overdue';
+  else if (daysRemaining <= 30) complianceState = 'Due Soon';
 
   return {
     referenceDate,
     permitExpiryDate,
+    rawDaysDiff: diffDays,
     daysRemaining,
     daysOverdue,
     monthsOverdue,
     baseFee: fee,
-    monthlyPenaltyRate: rate,
+    surchargeRate: rate,
     estimatedPenalty,
-    complianceState: 'Overdue'
+    complianceState
   };
 }
 
 /**
- * Determine effective clearance status (auto-flags Pre-Screened clearances
- * whose permit expiry date has passed as Expired during verification).
+ * ClearanceSlip.isValid() logic matching UML Activity Diagram:
+ * Valid only when stored status is 'Pre-Screened' and validUntil >= today.
  */
-function getEffectiveStatus(storedStatus, daysRemaining) {
-  if (storedStatus === 'Pre-Screened' && daysRemaining < 0) {
-    return 'Expired';
+function isSlipValid(storedStatus, validUntil, referenceDate = getManilaToday()) {
+  if (storedStatus !== 'Pre-Screened' || !validUntil) return false;
+  const validTs = parseUtcDate(validUntil);
+  const todayTs = parseUtcDate(referenceDate);
+  if (validTs === null || todayTs === null) return false;
+  return validTs >= todayTs;
+}
+
+function getEffectiveApplicationStatus(storedStatus, permitExpiryDate, referenceDate = getManilaToday()) {
+  if (storedStatus === 'Pre-Screened') {
+    const expiryTs = parseUtcDate(permitExpiryDate);
+    const todayTs = parseUtcDate(referenceDate);
+    if (expiryTs !== null && todayTs !== null && expiryTs < todayTs) {
+      return 'Expired';
+    }
   }
   return storedStatus;
 }
@@ -137,9 +164,10 @@ function toCsvCell(value) {
 module.exports = {
   getManilaToday,
   parseUtcDate,
-  evaluateDocumentCompleteness,
-  computeComplianceMetrics,
-  getEffectiveStatus,
+  checkApplicationCompleteness,
+  computeRenewalMetrics,
+  isSlipValid,
+  getEffectiveApplicationStatus,
   generateReferenceCode,
   generateVerificationToken,
   toCsvCell
