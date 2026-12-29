@@ -12,22 +12,13 @@ npm start
 ```
 Open `http://localhost:3000`.
 
-### Demo Accounts (Built into Seed Data)
-- **MSME Applicant:** `msme@cabuyao.local` / `Msme123!`
-- **Compliance Staff:** `staff@cabuyao.local` / `Staff123!`
-- **Barangay Admin:** `admin@cabuyao.local` / `Admin123!`
-- **Public Verification (No Login):** Visit `/verify/MSME-2026-DEMO01` or `/verify/MSME-2026-DEMO03`
+### Initial System Setup (Real Inputs)
+- **Barangay Admin (Initial Account):** `admin@cabuyao.local` / `Admin123!` (configurable via `ADMIN_EMAIL` and `ADMIN_PASSWORD` environment variables).
+- **Compliance Staff Accounts:** Created by the Barangay Admin inside **Manage Categories & Penalty Rules -> Create Compliance Staff / Admin Account**.
+- **MSME Applicants:** Self-register directly via the **MSME Register** tab, register their business profile, attach requirement documents, and submit for pre-screening.
+- **Public Verification:** Anyone/inspectors can verify issued Reference Codes or QR Verification Tokens at `/verify` without logging in.
 
-## Make It Publicly Accessible (2 Free Options)
-
-### Option A: Permanent Public URL (Render.com — Recommended for Defense)
-1. Push this folder to a GitHub repository.
-2. Go to [render.com](https://render.com), click **New + -> Web Service**, connect your repo (or use `render.yaml` via **New + -> Blueprint**).
-3. Wait ~2 minutes for Render to build with Node 24. You get a permanent `https://...onrender.com` URL where QR codes automatically embed your public link!
-
-### Option B: Instant Temporary Public Link from Your PC
-While `npm start` is running on port `3000`, open a second terminal and run:
-```bash
-npx localtunnel --port 3000
-```
-*(Or use `cloudflared tunnel --url http://localhost:3000` if Cloudflare Tunnel is installed.)*
+## Deploy Publicly on Render.com
+1. Push your repository to GitHub (`git push`).
+2. Go to [render.com](https://render.com) -> **New + -> Blueprint** -> select this repo -> **Apply**.
+3. Wait ~2 minutes for Render to deploy with Node 24 (`render.yaml`).

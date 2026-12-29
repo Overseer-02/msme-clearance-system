@@ -283,6 +283,53 @@ function createApp(options = {}) {
     req.session.destroy(() => res.json({ ok: true }));
   });
 
+  // BarangayAdmin: Manage Staff & Admin Accounts
+  app.get('/api/users', requireRole('admin'), (req, res) => {
+    const users = db
+      .prepare(
+        `SELECT user_id, full_name, email, role, contact_no, position, barangay, created_at
+         FROM users
+         WHERE role IN ('admin', 'staff')
+         ORDER BY user_id DESC`
+      )
+      .all();
+    res.json({ users });
+  });
+
+  app.post('/api/users', requireRole('admin'), (req, res) => {
+    const { full_name, email, password, role, position, barangay, contact_no } = req.body || {};
+    if (!full_name || !email || !password || !barangay) {
+      return res.status(400).json({ error: 'Full name, email, password, and barangay are required.' });
+    }
+    if (!['staff', 'admin'].includes(role)) {
+      return res.status(400).json({ error: 'Role must be staff or admin.' });
+    }
+    if (String(password).length < 6) {
+      return res.status(400).json({ error: 'Password must be at least 6 characters.' });
+    }
+    const existing = db.prepare('SELECT user_id FROM users WHERE LOWER(email) = LOWER(?)').get(String(email).trim());
+    if (existing) {
+      return res.status(409).json({ error: 'An account with that email already exists.' });
+    }
+    const info = db
+      .prepare(
+        'INSERT INTO users (full_name, email, password_hash, role, contact_no, position, barangay) VALUES (?, ?, ?, ?, ?, ?, ?)'
+      )
+      .run(
+        String(full_name).trim(),
+        String(email).trim().toLowerCase(),
+        bcrypt.hashSync(String(password), 10),
+        role,
+        String(contact_no || '').trim(),
+        String(position || '').trim(),
+        String(barangay).trim()
+      );
+    const created = db
+      .prepare('SELECT user_id, full_name, email, role, contact_no, position, barangay, created_at FROM users WHERE user_id = ?')
+      .get(Number(info.lastInsertRowid));
+    return res.status(201).json({ user: created });
+  });
+
   // Business Categories & RequirementItems (BarangayAdmin.manageChecklists)
   app.get('/api/categories', (req, res) => {
     const rows = db.prepare('SELECT * FROM business_categories WHERE is_active = 1 ORDER BY category_id ASC').all();

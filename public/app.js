@@ -614,6 +614,26 @@ async function runPublicVerify(tokenOrRef) {
   }
 }
 
+async function loadStaffUsers() {
+  if (!state.user || state.user.role !== 'admin') return;
+  const res = await api('/api/users');
+  const el = $('staffUsersList');
+  if (!el) return;
+  el.innerHTML = res.users
+    .map(
+      u => `
+    <div class="border rounded-2 p-2 bg-white small d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <div>
+        <strong>${escapeHtml(u.full_name)}</strong>
+        <span class="text-secondary">(${escapeHtml(u.email)})</span>
+        <div class="text-secondary" style="font-size:0.78rem;">${escapeHtml(u.position || 'Staff')} • Brgy. ${escapeHtml(u.barangay)}</div>
+      </div>
+      <span class="badge text-bg-${u.role === 'admin' ? 'dark' : 'success'} text-uppercase">${escapeHtml(u.role)}</span>
+    </div>`
+    )
+    .join('');
+}
+
 async function enterDashboard() {
   updateTopbar();
   await loadCategoriesAndRules();
@@ -635,6 +655,7 @@ async function enterDashboard() {
     $('toggleAdminPanelBtn').classList.toggle('d-none', !isAdmin);
     if (!isAdmin) $('adminManageCard').classList.add('d-none');
     await loadStaffQueue();
+    if (isAdmin) await loadStaffUsers();
   }
 }
 
@@ -646,14 +667,6 @@ document.querySelectorAll('[data-auth-tab]').forEach(btn => {
     $('registerTabBtn').classList.toggle('active', mode === 'register');
     $('loginForm').classList.toggle('d-none', mode !== 'login');
     $('registerForm').classList.toggle('d-none', mode !== 'register');
-  });
-});
-
-document.querySelectorAll('[data-demo-email]').forEach(btn => {
-  btn.addEventListener('click', () => {
-    $('loginEmail').value = btn.getAttribute('data-demo-email');
-    $('loginPassword').value = btn.getAttribute('data-demo-pass');
-    $('loginForm').requestSubmit();
   });
 });
 
@@ -697,6 +710,9 @@ $('logoutBtn').addEventListener('click', async () => {
   await api('/api/auth/logout', { method: 'POST' });
   state.user = null;
   state.activeDraft = null;
+  $('loginForm').reset();
+  $('registerForm').reset();
+  $('loginTabBtn').click();
   updateTopbar();
   showView('authView');
   showToast('Signed out.');
@@ -710,7 +726,10 @@ $('brandLink').addEventListener('click', async e => {
 
 $('navVerifyBtn').addEventListener('click', () => {
   showView('verifyView');
-  if (!$('verifyResultContainer').innerHTML) runPublicVerify('MSME-2026-DEMO01');
+  if (!$('verifyResultContainer').innerHTML) {
+    $('verifyResultContainer').innerHTML =
+      '<div class="card border-0 shadow-sm"><div class="card-body text-secondary small">Enter an issued Reference Code or scan a QR Verification Token above to inspect live clearance validity.</div></div>';
+  }
 });
 
 $('backFromVerifyBtn').addEventListener('click', async () => {
@@ -728,10 +747,6 @@ $('publicVerifySearchForm').addEventListener('submit', e => {
   e.preventDefault();
   const key = $('publicVerifySearchInput').value.trim();
   if (key) runPublicVerify(key);
-});
-
-document.querySelectorAll('[data-verify-key]').forEach(btn => {
-  btn.addEventListener('click', () => runPublicVerify(btn.getAttribute('data-verify-key')));
 });
 
 $('bizSelect').addEventListener('change', () => {
@@ -881,6 +896,30 @@ $('categoryManageForm').addEventListener('submit', async e => {
   }
 });
 
+$('staffUserForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  try {
+    await api('/api/users', {
+      method: 'POST',
+      body: {
+        full_name: $('staffFullName').value,
+        role: $('staffRole').value,
+        position: $('staffPosition').value,
+        barangay: $('staffBarangay').value,
+        email: $('staffEmail').value,
+        password: $('staffPassword').value
+      }
+    });
+    showToast('Staff/Admin account created!', 'success');
+    $('staffFullName').value = '';
+    $('staffEmail').value = '';
+    $('staffPassword').value = '';
+    await loadStaffUsers();
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+});
+
 $('reviewForm').addEventListener('submit', async e => {
   e.preventDefault();
   const appId = Number($('reviewAppId').value);
@@ -917,7 +956,9 @@ $('printSlipBtn').addEventListener('click', () => window.print());
     }
     if (window.location.pathname === '/verify') {
       await loadCategoriesAndRules();
-      await runPublicVerify('MSME-2026-DEMO01');
+      showView('verifyView');
+      $('verifyResultContainer').innerHTML =
+        '<div class="card border-0 shadow-sm"><div class="card-body text-secondary small">Enter an issued Reference Code or scan a QR Verification Token above to inspect live clearance validity.</div></div>';
       return;
     }
 

@@ -89,19 +89,13 @@
                   <h2 class="h6 fw-bold text-navy mb-0"><i class="bi bi-patch-check-fill text-primary me-1"></i>Public Inspector Verification</h2>
                   <span class="badge text-bg-primary">No Login Required</span>
                 </div>
-                <p class="small text-secondary mb-2">Enter a Reference Code (e.g. <code>MSME-2026-DEMO01</code>) or QR Verification Token:</p>
-                <form id="landingVerifyForm" class="input-group mb-2">
-                  <input type="text" class="form-control" id="landingVerifyInput" placeholder="MSME-2026-DEMO01 or verification UUID" required />
+                <p class="small text-secondary mb-2">Enter an issued Reference Code or QR Verification Token to verify clearance status:</p>
+                <form id="landingVerifyForm" class="input-group">
+                  <input type="text" class="form-control" id="landingVerifyInput" placeholder="Enter Reference Code or Verification Token" required />
                   <button type="submit" class="btn btn-primary fw-semibold">
                     <i class="bi bi-search me-1"></i>Verify Slip
                   </button>
                 </form>
-                <div class="d-flex align-items-center flex-wrap gap-2 small text-secondary">
-                  <span>Quick demo checks:</span>
-                  <button type="button" class="btn btn-link btn-sm p-0 fw-semibold" data-verify-key="MSME-2026-DEMO01">Valid Clearance (DEMO01)</button>
-                  <span>•</span>
-                  <button type="button" class="btn btn-link btn-sm p-0 fw-semibold text-danger" data-verify-key="MSME-2026-DEMO03">Expired Clearance (DEMO03)</button>
-                </div>
               </div>
             </div>
           </div>
@@ -137,22 +131,9 @@
                 <button type="submit" class="btn btn-primary w-100 fw-semibold py-2">
                   <i class="bi bi-box-arrow-in-right me-1"></i>Sign In to Portal
                 </button>
-
-                <hr class="my-2" />
-                <div>
-                  <div class="small fw-semibold text-secondary mb-2">One-Click Role Demo (For Evaluation):</div>
-                  <div class="d-grid gap-2">
-                    <button type="button" class="btn btn-outline-secondary btn-sm text-start fw-semibold" data-demo-email="msme@cabuyao.local" data-demo-pass="Msme123!">
-                      <i class="bi bi-shop me-2 text-primary"></i>Demo as MSME Applicant
-                    </button>
-                    <button type="button" class="btn btn-outline-secondary btn-sm text-start fw-semibold" data-demo-email="staff@cabuyao.local" data-demo-pass="Staff123!">
-                      <i class="bi bi-clipboard2-check me-2 text-success"></i>Demo as Compliance Staff
-                    </button>
-                    <button type="button" class="btn btn-outline-secondary btn-sm text-start fw-semibold" data-demo-email="admin@cabuyao.local" data-demo-pass="Admin123!">
-                      <i class="bi bi-gear-fill me-2 text-dark"></i>Demo as Barangay Admin
-                    </button>
-                  </div>
-                </div>
+                <p class="small text-secondary mb-0 text-center">
+                  New MSME owner? Switch to <strong>MSME Register</strong> above to create your account.
+                </p>
               </form>
 
               <form id="registerForm" class="vstack gap-3 d-none">
@@ -219,7 +200,7 @@
       <div class="card border-0 shadow-sm mb-3 no-print">
         <div class="card-body">
           <form id="publicVerifySearchForm" class="input-group">
-            <input type="text" class="form-control" id="publicVerifySearchInput" placeholder="Enter Reference Code (MSME-2026-DEMO01) or QR Token UUID" required />
+            <input type="text" class="form-control" id="publicVerifySearchInput" placeholder="Enter Reference Code or QR Token UUID" required />
             <button type="submit" class="btn btn-primary fw-semibold">Check Status</button>
           </form>
         </div>
@@ -422,6 +403,53 @@
                   <button type="button" class="btn btn-outline-secondary btn-sm d-none" id="cancelEditCatBtn">Cancel Edit</button>
                 </div>
               </form>
+            </div>
+          </div>
+
+          <hr class="my-4" />
+          <div class="row g-4">
+            <div class="col-lg-5">
+              <form id="staffUserForm" class="vstack gap-2 border rounded-3 p-3 bg-body-tertiary">
+                <h4 class="h6 fw-bold text-navy mb-1"><i class="bi bi-person-plus me-1 text-primary"></i>Create Compliance Staff / Admin Account</h4>
+                <div class="row g-2">
+                  <div class="col-sm-7">
+                    <label class="form-label fw-semibold small" for="staffFullName">Full Name</label>
+                    <input type="text" class="form-control form-control-sm" id="staffFullName" required placeholder="e.g. Ana Reyes" />
+                  </div>
+                  <div class="col-sm-5">
+                    <label class="form-label fw-semibold small" for="staffRole">Role</label>
+                    <select class="form-select form-select-sm" id="staffRole" required>
+                      <option value="staff">Compliance Staff</option>
+                      <option value="admin">Barangay Admin</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="row g-2">
+                  <div class="col-sm-6">
+                    <label class="form-label fw-semibold small" for="staffPosition">Position</label>
+                    <input type="text" class="form-control form-control-sm" id="staffPosition" placeholder="Compliance Officer" />
+                  </div>
+                  <div class="col-sm-6">
+                    <label class="form-label fw-semibold small" for="staffBarangay">Assigned Barangay</label>
+                    <input type="text" class="form-control form-control-sm" id="staffBarangay" required value="Banay-banay" />
+                  </div>
+                </div>
+                <div class="row g-2">
+                  <div class="col-sm-7">
+                    <label class="form-label fw-semibold small" for="staffEmail">Email Address</label>
+                    <input type="email" class="form-control form-control-sm" id="staffEmail" required placeholder="staff@cabuyao.gov.ph" />
+                  </div>
+                  <div class="col-sm-5">
+                    <label class="form-label fw-semibold small" for="staffPassword">Password</label>
+                    <input type="password" class="form-control form-control-sm" id="staffPassword" required minlength="6" placeholder="Min 6 chars" />
+                  </div>
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm fw-semibold mt-1">Create Account</button>
+              </form>
+            </div>
+            <div class="col-lg-7">
+              <div class="small fw-bold text-secondary mb-2">Registered Staff &amp; Admin Accounts</div>
+              <div id="staffUsersList" class="vstack gap-2"></div>
             </div>
           </div>
         </div>

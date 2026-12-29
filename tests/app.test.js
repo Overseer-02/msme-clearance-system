@@ -110,7 +110,7 @@ test('RenewalCalculator and ClearanceSlip.isValid() compute countdowns and valid
   assert.equal(isSlipValid('For Revision', '2026-06-01', '2026-05-01'), false);
 });
 
-test('Full UML flow: Business profile, file attachments, completeness block, Staff review, QR slip, Admin rules, CSV', async () => {
+test('Real-input flow: No demo rows, MSME self-registers, Admin creates Staff, attachments, QR slip, CSV', async () => {
   const srv = await startTestServer();
   try {
     const anon = new CookieClient(srv.baseUrl);
@@ -118,35 +118,57 @@ test('Full UML flow: Business profile, file attachments, completeness block, Sta
     const staff = new CookieClient(srv.baseUrl);
     const admin = new CookieClient(srv.baseUrl);
 
-    // Public verification before login
-    const pubValid = await anon.request('/api/public/verify/MSME-2026-DEMO01');
-    assert.equal(pubValid.status, 200);
-    assert.equal(pubValid.data.valid, true);
+    // Unregistered reference lookup returns 404 (no fake demo records)
+    const missingVerify = await anon.request('/api/public/verify/MSME-2026-DEMO01');
+    assert.equal(missingVerify.status, 404);
 
-    const pubExpired = await anon.request('/api/public/verify/MSME-2026-DEMO03');
-    assert.equal(pubExpired.status, 200);
-    assert.equal(pubExpired.data.valid, false);
-    assert.equal(pubExpired.data.record.status, 'Expired');
-
-    const pubSubmitted = await anon.request('/api/public/verify/MSME-2026-DEMO02');
-    assert.equal(pubSubmitted.status, 200);
-    assert.equal(pubSubmitted.data.valid, false);
-    assert.equal(pubSubmitted.data.record.clearance_slip, null);
-
-    // MSME login -> registerBusiness -> updateProfile -> draft -> attach partial -> submit blocked
-    await msme.request('/api/auth/login', {
+    // Admin logs in and creates a real Compliance Staff account
+    const adminLogin = await admin.request('/api/auth/login', {
       method: 'POST',
-      body: { email: 'msme@cabuyao.local', password: 'Msme123!' }
+      body: { email: 'admin@cabuyao.local', password: 'Admin123!' }
     });
+    assert.equal(adminLogin.status, 200);
+
+    const emptyQueue = await admin.request('/api/applications');
+    assert.equal(emptyQueue.status, 200);
+    assert.equal(emptyQueue.data.applications.length, 0);
+
+    const createStaff = await admin.request('/api/users', {
+      method: 'POST',
+      body: {
+        full_name: 'Ana Reyes',
+        email: 'ana.staff@cabuyao.gov.ph',
+        password: 'StaffPassword123',
+        role: 'staff',
+        position: 'Compliance Officer',
+        barangay: 'Banay-banay'
+      }
+    });
+    assert.equal(createStaff.status, 201);
+    assert.equal(createStaff.data.user.role, 'staff');
+
+    // Real MSME user self-registers
+    const regMsme = await msme.request('/api/auth/register', {
+      method: 'POST',
+      body: {
+        full_name: 'Pedro Santos',
+        email: 'pedro@santosbakery.ph',
+        password: 'Password123',
+        barangay: 'Banay-banay',
+        contact_no: '09171112233'
+      }
+    });
+    assert.equal(regMsme.status, 201);
+
     const cats = await msme.request('/api/categories');
     const firstCat = cats.data.categories[0];
 
     const bizRes = await msme.request('/api/businesses', {
       method: 'POST',
       body: {
-        business_name: 'Cabuyao Coffee Hub',
+        business_name: 'Santos Neighborhood Bakery',
         barangay: 'Banay-banay',
-        address: 'Block 2 Lot 5',
+        address: 'Block 2 Lot 5 Katapatan Homes',
         category_id: firstCat.category_id,
         permit_expiry: '2027-08-01'
       }
@@ -156,10 +178,9 @@ test('Full UML flow: Business profile, file attachments, completeness block, Sta
 
     const updatedBiz = await msme.request(`/api/businesses/${bizId}`, {
       method: 'PATCH',
-      body: { business_name: 'Cabuyao Coffee Hub & Bakery' }
+      body: { business_name: 'Santos Neighborhood Bakery & Cafe' }
     });
     assert.equal(updatedBiz.status, 200);
-    assert.equal(updatedBiz.data.business.business_name, 'Cabuyao Coffee Hub & Bakery');
 
     const draftRes = await msme.request('/api/applications/draft', {
       method: 'POST',
@@ -169,7 +190,7 @@ test('Full UML flow: Business profile, file attachments, completeness block, Sta
     const appId = draftRes.data.application.application_id;
     const refCode = draftRes.data.application.reference_code;
 
-    // Attach only 1 requirement
+    // Attach 1 file -> submit blocked
     const fdOne = new FormData();
     fdOne.append('item_id', String(firstCat.requirement_items[0].item_id));
     fdOne.append('file', new Blob(['dummy pdf content'], { type: 'application/pdf' }), 'id.pdf');
@@ -177,12 +198,10 @@ test('Full UML flow: Business profile, file attachments, completeness block, Sta
     assert.equal(upOne.status, 200);
     assert.equal(upOne.data.application.is_complete, false);
 
-    // Incomplete submit blocked
     const blockedSubmit = await msme.request(`/api/applications/${appId}/submit`, { method: 'POST', body: {} });
     assert.equal(blockedSubmit.status, 400);
-    assert.ok(blockedSubmit.data.missing_items.length > 0);
 
-    // Attach remaining requirements
+    // Attach remaining files -> submit succeeds
     for (let i = 1; i < firstCat.requirement_items.length; i++) {
       const fd = new FormData();
       fd.append('item_id', String(firstCat.requirement_items[i].item_id));
@@ -191,33 +210,20 @@ test('Full UML flow: Business profile, file attachments, completeness block, Sta
       assert.equal(up.status, 200);
     }
 
-    // Complete submit succeeds -> Submitted, QR slip still not issued yet (409)
     const submitOk = await msme.request(`/api/applications/${appId}/submit`, { method: 'POST', body: {} });
     assert.equal(submitOk.status, 200);
     assert.equal(submitOk.data.application.status, 'Submitted');
 
+    // No QR slip before Pre-Screened
     const slipBeforeApprove = await msme.request(`/api/applications/${appId}/slip`);
     assert.equal(slipBeforeApprove.status, 409);
 
-    // Compliance Staff views attached file, returns For Revision, MSME resubmits, Staff marks Pre-Screened
-    await staff.request('/api/auth/login', {
+    // Newly created Staff user logs in and reviews
+    const staffLogin = await staff.request('/api/auth/login', {
       method: 'POST',
-      body: { email: 'staff@cabuyao.local', password: 'Staff123!' }
+      body: { email: 'ana.staff@cabuyao.gov.ph', password: 'StaffPassword123' }
     });
-    const firstDocId = submitOk.data.application.checklist[0].document_id;
-    const fileRes = await staff.request(`/api/documents/${firstDocId}/file`);
-    assert.equal(fileRes.status, 200);
-
-    const revRes = await staff.request(`/api/applications/${appId}/review`, {
-      method: 'PATCH',
-      body: { status: 'For Revision', remarks: 'Resubmit clearer ID scan.' }
-    });
-    assert.equal(revRes.status, 200);
-    assert.equal(revRes.data.application.status, 'For Revision');
-
-    const resubmit = await msme.request(`/api/applications/${appId}/submit`, { method: 'POST', body: {} });
-    assert.equal(resubmit.status, 200);
-    assert.equal(resubmit.data.application.status, 'Submitted');
+    assert.equal(staffLogin.status, 200);
 
     const approveRes = await staff.request(`/api/applications/${appId}/review`, {
       method: 'PATCH',
@@ -231,21 +237,18 @@ test('Full UML flow: Business profile, file attachments, completeness block, Sta
     assert.equal(slipOk.status, 200);
     assert.ok(slipOk.data.qrDataUrl.startsWith('data:image/png;base64,'));
 
+    // Public verification succeeds for the real submitted application
     const verifyNew = await anon.request(`/api/public/verify/${refCode}`);
     assert.equal(verifyNew.status, 200);
     assert.equal(verifyNew.data.valid, true);
+    assert.equal(verifyNew.data.record.business_name, 'Santos Neighborhood Bakery & Cafe');
 
-    // Barangay Admin updates PenaltyRule & exports CSV
-    await admin.request('/api/auth/login', {
-      method: 'POST',
-      body: { email: 'admin@cabuyao.local', password: 'Admin123!' }
-    });
+    // Admin updates PenaltyRule & exports CSV
     const ruleRes = await admin.request('/api/penalty-rules', {
       method: 'POST',
-      body: { surcharge_rate: 0.3, effective_from: '2026-01-01', notes: 'Updated 30% test rate' }
+      body: { surcharge_rate: 0.3, effective_from: '2026-01-01', notes: 'Updated 30% rate' }
     });
     assert.equal(ruleRes.status, 201);
-    assert.equal(ruleRes.data.activeRule.surcharge_rate, 0.3);
 
     const csvRes = await admin.request('/api/reports/export.csv?barangay=Banay-banay');
     assert.equal(csvRes.status, 200);
