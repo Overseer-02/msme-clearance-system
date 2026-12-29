@@ -3,458 +3,568 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Cabuyao MSME Compliance & QR Pre-Screening Portal</title>
+  <title>Cabuyao MSME Compliance &amp; QR Pre-Screening Portal</title>
+  <link rel="stylesheet" href="/vendor/bootstrap/css/bootstrap.min.css" />
+  <link rel="stylesheet" href="/vendor/bootstrap-icons/bootstrap-icons.min.css" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
-<body>
-  <header class="topbar no-print">
-    <div class="topbar-inner">
-      <a href="/" class="brand" id="brandLink">
-        <div class="brand-mark" aria-hidden="true">CM</div>
-        <div>
-          <div class="brand-title">Cabuyao MSME Compliance Portal</div>
-          <div class="brand-sub">QR-Verified Business Permit Pre-Screening &amp; Renewal System</div>
-        </div>
+<body class="bg-light">
+  <nav class="navbar navbar-expand-lg navbar-dark civic-navbar sticky-top shadow-sm no-print">
+    <div class="container-xl py-1">
+      <a href="/" class="navbar-brand d-flex align-items-center gap-2 text-decoration-none" id="brandLink">
+        <span class="brand-emblem d-inline-flex align-items-center justify-content-center rounded-3">
+          <i class="bi bi-shield-check"></i>
+        </span>
+        <span>
+          <span class="d-block fw-bold fs-6 lh-sm">Cabuyao MSME Compliance Portal</span>
+          <span class="d-block small text-white-50" style="font-size:0.75rem;">Barangay Business Permit Pre-Screening &amp; QR Verification</span>
+        </span>
       </a>
-      <nav class="topnav">
-        <button type="button" class="btn btn-ghost btn-sm" id="navVerifyBtn">Public QR Verify</button>
-        <div id="userChip" class="user-chip hidden">
-          <span id="userNameText"></span>
-          <span id="userRoleBadge" class="role-pill"></span>
-          <button type="button" class="btn btn-outline-light btn-sm" id="logoutBtn">Sign Out</button>
-        </div>
-      </nav>
-    </div>
-  </header>
 
-  <main class="container">
-    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
-
-    <!-- VIEW 1: Landing / Auth -->
-    <section id="authView" class="auth-layout hidden">
-      <div class="hero-card">
-        <span class="eyebrow">City of Cabuyao • Industry &amp; MSME Compliance</span>
-        <h1>Fast Barangay Permit Pre-Screening &amp; Instant QR Verification</h1>
-        <p class="lead">
-          Manage your business profile, attach required documents with automated completeness checking,
-          monitor renewal countdowns and surcharge estimates, and print verifiable QR clearance slips.
-        </p>
-
-        <div class="feature-grid">
-          <div class="mini-feature">
-            <div class="mini-title">1. Attach &amp; Validate Docs</div>
-            <p>Upload requirement files per category checklist; missing items are listed before submission.</p>
-          </div>
-          <div class="mini-feature">
-            <div class="mini-title">2. Renewal &amp; Penalty Math</div>
-            <p>Tracks days remaining or overdue using active barangay penalty rules.</p>
-          </div>
-          <div class="mini-feature">
-            <div class="mini-title">3. Live QR Clearance</div>
-            <p>Issued upon pre-screening approval so inspectors verify validity in one scan.</p>
-          </div>
-        </div>
-
-        <div class="quick-verify-box">
-          <div class="qv-header">
-            <h3>Public Inspector Verification</h3>
-            <span class="badge badge-info">No Login Required</span>
-          </div>
-          <p class="muted">Enter a Reference Code (e.g. <code>MSME-2026-DEMO01</code>) or QR Verification Token:</p>
-          <form id="landingVerifyForm" class="inline-form">
-            <input type="text" id="landingVerifyInput" placeholder="MSME-2026-DEMO01 or verification UUID" required />
-            <button type="submit" class="btn btn-primary">Verify Slip</button>
-          </form>
-          <div class="sample-links">
-            <span>Quick demo checks:</span>
-            <button type="button" class="link-btn" data-verify-key="MSME-2026-DEMO01">Valid Clearance (DEMO01)</button>
-            <button type="button" class="link-btn" data-verify-key="MSME-2026-DEMO03">Expired Clearance (DEMO03)</button>
-          </div>
+      <div class="d-flex align-items-center gap-2 flex-wrap ms-auto">
+        <button type="button" class="btn btn-outline-light btn-sm" id="navVerifyBtn">
+          <i class="bi bi-qr-code-scan me-1"></i>Public QR Verify
+        </button>
+        <div id="userChip" class="d-none align-items-center gap-2 bg-white bg-opacity-10 border border-white border-opacity-25 rounded-pill px-3 py-1 text-white small">
+          <i class="bi bi-person-circle"></i>
+          <span id="userNameText" class="fw-semibold"></span>
+          <span id="userRoleBadge" class="badge rounded-pill text-bg-success text-uppercase" style="font-size:0.68rem;"></span>
+          <button type="button" class="btn btn-sm btn-light py-0 px-2 rounded-pill fw-semibold" id="logoutBtn">Sign Out</button>
         </div>
       </div>
+    </div>
+  </nav>
 
-      <div class="card auth-card">
-        <div class="tabs" role="tablist">
-          <button type="button" class="tab active" id="loginTabBtn" data-auth-tab="login">Sign In</button>
-          <button type="button" class="tab" id="registerTabBtn" data-auth-tab="register">MSME Register</button>
+  <main class="container-xl py-4">
+    <!-- Bootstrap Toast Container -->
+    <div class="toast-container position-fixed bottom-0 end-0 p-3 no-print" style="z-index: 1090;">
+      <div id="appToast" class="toast align-items-center border-0 text-bg-dark shadow" role="alert" aria-live="assertive" aria-atomic="true">
+        <div class="d-flex">
+          <div class="toast-body fw-semibold" id="toastBody"></div>
+          <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- VIEW 1: Landing & Auth -->
+    <section id="authView" class="d-none">
+      <div class="row g-4 align-items-stretch">
+        <div class="col-lg-7">
+          <div class="card border-0 shadow-sm h-100">
+            <div class="card-body p-4 p-lg-5 d-flex flex-column justify-content-between">
+              <div>
+                <span class="badge rounded-pill text-bg-success bg-opacity-10 text-success border border-success border-opacity-25 px-3 py-2 mb-3">
+                  <i class="bi bi-geo-alt-fill me-1"></i>City of Cabuyao • Industry &amp; MSME Compliance
+                </span>
+                <h1 class="h2 fw-bold text-navy mb-3">Barangay Permit Pre-Screening &amp; Instant QR Verification</h1>
+                <p class="text-secondary mb-4">
+                  Register your business profile, attach required compliance documents with automated completeness checking,
+                  track renewal countdowns and surcharge estimates, and print verifiable QR clearance slips.
+                </p>
+
+                <div class="row g-3 mb-4">
+                  <div class="col-md-4">
+                    <div class="p-3 rounded-3 bg-body-tertiary border h-100">
+                      <div class="fw-bold text-navy small mb-1"><i class="bi bi-file-earmark-check text-primary me-1"></i>1. Attach &amp; Check</div>
+                      <p class="text-secondary small mb-0">Validates mandatory files per category before queue submission.</p>
+                    </div>
+                  </div>
+                  <div class="col-md-4">
+                    <div class="p-3 rounded-3 bg-body-tertiary border h-100">
+                      <div class="fw-bold text-navy small mb-1"><i class="bi bi-calendar2-week text-warning me-1"></i>2. Penalty Math</div>
+                      <p class="text-secondary small mb-0">Tracks days remaining or overdue using active barangay rules.</p>
+                    </div>
+                  </div>
+                  <div class="col-md-4">
+                    <div class="p-3 rounded-3 bg-body-tertiary border h-100">
+                      <div class="fw-bold text-navy small mb-1"><i class="bi bi-qr-code text-success me-1"></i>3. Live QR Verify</div>
+                      <p class="text-secondary small mb-0">Inspectors scan any slip QR to verify live pre-screened status.</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="p-3 p-md-4 rounded-3 verify-callout border">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                  <h2 class="h6 fw-bold text-navy mb-0"><i class="bi bi-patch-check-fill text-primary me-1"></i>Public Inspector Verification</h2>
+                  <span class="badge text-bg-primary">No Login Required</span>
+                </div>
+                <p class="small text-secondary mb-2">Enter a Reference Code (e.g. <code>MSME-2026-DEMO01</code>) or QR Verification Token:</p>
+                <form id="landingVerifyForm" class="input-group mb-2">
+                  <input type="text" class="form-control" id="landingVerifyInput" placeholder="MSME-2026-DEMO01 or verification UUID" required />
+                  <button type="submit" class="btn btn-primary fw-semibold">
+                    <i class="bi bi-search me-1"></i>Verify Slip
+                  </button>
+                </form>
+                <div class="d-flex align-items-center flex-wrap gap-2 small text-secondary">
+                  <span>Quick demo checks:</span>
+                  <button type="button" class="btn btn-link btn-sm p-0 fw-semibold" data-verify-key="MSME-2026-DEMO01">Valid Clearance (DEMO01)</button>
+                  <span>•</span>
+                  <button type="button" class="btn btn-link btn-sm p-0 fw-semibold text-danger" data-verify-key="MSME-2026-DEMO03">Expired Clearance (DEMO03)</button>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
 
-        <form id="loginForm" class="stack">
-          <div class="field">
-            <label for="loginEmail">Email Address</label>
-            <input type="email" id="loginEmail" required placeholder="name@cabuyao.local" autocomplete="username" />
-          </div>
-          <div class="field">
-            <label for="loginPassword">Password</label>
-            <input type="password" id="loginPassword" required placeholder="Enter password" autocomplete="current-password" />
-          </div>
-          <button type="submit" class="btn btn-primary btn-block">Sign In to Portal</button>
+        <div class="col-lg-5">
+          <div class="card border-0 shadow-sm h-100">
+            <div class="card-body p-4">
+              <ul class="nav nav-pills nav-fill bg-body-tertiary p-1 rounded-3 mb-4" role="tablist">
+                <li class="nav-item">
+                  <button type="button" class="nav-link active fw-semibold" id="loginTabBtn" data-auth-tab="login">Sign In</button>
+                </li>
+                <li class="nav-item">
+                  <button type="button" class="nav-link fw-semibold" id="registerTabBtn" data-auth-tab="register">MSME Register</button>
+                </li>
+              </ul>
 
-          <div class="demo-box">
-            <div class="demo-label">One-Click Role Demo (For Evaluation):</div>
-            <div class="demo-buttons">
-              <button type="button" class="btn btn-secondary btn-sm" data-demo-email="msme@cabuyao.local" data-demo-pass="Msme123!">MSME Applicant</button>
-              <button type="button" class="btn btn-secondary btn-sm" data-demo-email="staff@cabuyao.local" data-demo-pass="Staff123!">Compliance Staff</button>
-              <button type="button" class="btn btn-secondary btn-sm" data-demo-email="admin@cabuyao.local" data-demo-pass="Admin123!">Barangay Admin</button>
-            </div>
-          </div>
-        </form>
+              <form id="loginForm" class="vstack gap-3">
+                <div>
+                  <label class="form-label fw-semibold small" for="loginEmail">Email Address</label>
+                  <div class="input-group">
+                    <span class="input-group-text bg-white"><i class="bi bi-envelope"></i></span>
+                    <input type="email" class="form-control" id="loginEmail" required placeholder="name@cabuyao.local" autocomplete="username" />
+                  </div>
+                </div>
+                <div>
+                  <label class="form-label fw-semibold small" for="loginPassword">Password</label>
+                  <div class="input-group">
+                    <span class="input-group-text bg-white"><i class="bi bi-lock"></i></span>
+                    <input type="password" class="form-control" id="loginPassword" required placeholder="Enter password" autocomplete="current-password" />
+                  </div>
+                </div>
+                <button type="submit" class="btn btn-primary w-100 fw-semibold py-2">
+                  <i class="bi bi-box-arrow-in-right me-1"></i>Sign In to Portal
+                </button>
 
-        <form id="registerForm" class="stack hidden">
-          <div class="field">
-            <label for="regName">Full Name (Business Owner)</label>
-            <input type="text" id="regName" required placeholder="e.g. Pedro Reyes" />
-          </div>
-          <div class="form-row">
-            <div class="field">
-              <label for="regBarangay">Barangay in Cabuyao City</label>
-              <select id="regBarangay" required>
-                <option value="Banay-banay">Banay-banay</option>
-                <option value="Baclaran">Baclaran</option>
-                <option value="Bigaa">Bigaa</option>
-                <option value="Butong">Butong</option>
-                <option value="Casile">Casile</option>
-                <option value="Diezmo">Diezmo</option>
-                <option value="Gulod">Gulod</option>
-                <option value="Mamatid">Mamatid</option>
-                <option value="Marinig">Marinig</option>
-                <option value="Niugan">Niugan</option>
-                <option value="Pittland">Pittland</option>
-                <option value="Pulo">Pulo</option>
-                <option value="Sala">Sala</option>
-                <option value="San Isidro">San Isidro</option>
-                <option value="Poblacion Uno">Poblacion Uno</option>
-                <option value="Poblacion Dos">Poblacion Dos</option>
-                <option value="Poblacion Tres">Poblacion Tres</option>
-              </select>
+                <hr class="my-2" />
+                <div>
+                  <div class="small fw-semibold text-secondary mb-2">One-Click Role Demo (For Evaluation):</div>
+                  <div class="d-grid gap-2">
+                    <button type="button" class="btn btn-outline-secondary btn-sm text-start fw-semibold" data-demo-email="msme@cabuyao.local" data-demo-pass="Msme123!">
+                      <i class="bi bi-shop me-2 text-primary"></i>Demo as MSME Applicant
+                    </button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm text-start fw-semibold" data-demo-email="staff@cabuyao.local" data-demo-pass="Staff123!">
+                      <i class="bi bi-clipboard2-check me-2 text-success"></i>Demo as Compliance Staff
+                    </button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm text-start fw-semibold" data-demo-email="admin@cabuyao.local" data-demo-pass="Admin123!">
+                      <i class="bi bi-gear-fill me-2 text-dark"></i>Demo as Barangay Admin
+                    </button>
+                  </div>
+                </div>
+              </form>
+
+              <form id="registerForm" class="vstack gap-3 d-none">
+                <div>
+                  <label class="form-label fw-semibold small" for="regName">Full Name (Business Owner)</label>
+                  <input type="text" class="form-control" id="regName" required placeholder="e.g. Pedro Reyes" />
+                </div>
+                <div class="row g-2">
+                  <div class="col-sm-6">
+                    <label class="form-label fw-semibold small" for="regBarangay">Barangay in Cabuyao</label>
+                    <select class="form-select" id="regBarangay" required>
+                      <option value="Banay-banay">Banay-banay</option>
+                      <option value="Baclaran">Baclaran</option>
+                      <option value="Bigaa">Bigaa</option>
+                      <option value="Butong">Butong</option>
+                      <option value="Casile">Casile</option>
+                      <option value="Diezmo">Diezmo</option>
+                      <option value="Gulod">Gulod</option>
+                      <option value="Mamatid">Mamatid</option>
+                      <option value="Marinig">Marinig</option>
+                      <option value="Niugan">Niugan</option>
+                      <option value="Pittland">Pittland</option>
+                      <option value="Pulo">Pulo</option>
+                      <option value="Sala">Sala</option>
+                      <option value="San Isidro">San Isidro</option>
+                      <option value="Poblacion Uno">Poblacion Uno</option>
+                      <option value="Poblacion Dos">Poblacion Dos</option>
+                      <option value="Poblacion Tres">Poblacion Tres</option>
+                    </select>
+                  </div>
+                  <div class="col-sm-6">
+                    <label class="form-label fw-semibold small" for="regContact">Contact Number</label>
+                    <input type="text" class="form-control" id="regContact" required placeholder="09XX-XXX-XXXX" />
+                  </div>
+                </div>
+                <div>
+                  <label class="form-label fw-semibold small" for="regEmail">Email Address</label>
+                  <input type="email" class="form-control" id="regEmail" required placeholder="owner@business.ph" />
+                </div>
+                <div>
+                  <label class="form-label fw-semibold small" for="regPassword">Password (min. 6 characters)</label>
+                  <input type="password" class="form-control" id="regPassword" required minlength="6" placeholder="Create password" />
+                </div>
+                <button type="submit" class="btn btn-primary w-100 fw-semibold py-2">Create MSME Account</button>
+              </form>
             </div>
-            <div class="field">
-              <label for="regContact">Contact Number</label>
-              <input type="text" id="regContact" required placeholder="09XX-XXX-XXXX" />
-            </div>
           </div>
-          <div class="field">
-            <label for="regEmail">Email Address</label>
-            <input type="email" id="regEmail" required placeholder="owner@business.ph" />
-          </div>
-          <div class="field">
-            <label for="regPassword">Password (min. 6 characters)</label>
-            <input type="password" id="regPassword" required minlength="6" placeholder="Create password" />
-          </div>
-          <button type="submit" class="btn btn-primary btn-block">Create MSME Account</button>
-        </form>
+        </div>
       </div>
     </section>
 
     <!-- VIEW 2: Public QR Verification -->
-    <section id="verifyView" class="hidden">
-      <div class="page-head no-print">
+    <section id="verifyView" class="d-none">
+      <div class="d-flex justify-content-between align-items-end flex-wrap gap-2 mb-3 no-print">
         <div>
-          <h2>Public QR Clearance Verification</h2>
-          <p class="muted">Live verification of barangay pre-screening validity and permit expiration.</p>
+          <h2 class="h4 fw-bold text-navy mb-1"><i class="bi bi-qr-code-scan me-2 text-primary"></i>Public QR Clearance Verification</h2>
+          <p class="text-secondary small mb-0">Live verification of barangay pre-screening validity and permit expiration.</p>
         </div>
-        <button type="button" class="btn btn-secondary" id="backFromVerifyBtn">Back to Portal</button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" id="backFromVerifyBtn">
+          <i class="bi bi-arrow-left me-1"></i>Back to Portal
+        </button>
       </div>
 
-      <div class="card no-print" style="margin-bottom: 18px;">
-        <form id="publicVerifySearchForm" class="inline-form">
-          <input type="text" id="publicVerifySearchInput" placeholder="Enter Reference Code (MSME-2026-DEMO01) or QR Token UUID" required />
-          <button type="submit" class="btn btn-primary">Check Status</button>
-        </form>
+      <div class="card border-0 shadow-sm mb-3 no-print">
+        <div class="card-body">
+          <form id="publicVerifySearchForm" class="input-group">
+            <input type="text" class="form-control" id="publicVerifySearchInput" placeholder="Enter Reference Code (MSME-2026-DEMO01) or QR Token UUID" required />
+            <button type="submit" class="btn btn-primary fw-semibold">Check Status</button>
+          </form>
+        </div>
       </div>
 
       <div id="verifyResultContainer"></div>
     </section>
 
     <!-- VIEW 3: MSME Applicant Workspace -->
-    <section id="msmeView" class="hidden">
-      <div class="page-head">
+    <section id="msmeView" class="d-none">
+      <div class="d-flex justify-content-between align-items-end flex-wrap gap-2 mb-3">
         <div>
-          <h2>MSME Applicant Portal</h2>
-          <p class="muted">Manage your business profile, attach requirement documents, submit for pre-screening, and print QR clearance slips.</p>
+          <h2 class="h4 fw-bold text-navy mb-1">MSME Applicant Portal</h2>
+          <p class="text-secondary small mb-0">Manage your business profile, attach requirement documents, submit for pre-screening, and print QR clearance slips.</p>
         </div>
       </div>
 
-      <div class="kpi-grid" id="msmeKpis"></div>
+      <div class="row g-3 mb-4" id="msmeKpis"></div>
 
-      <div class="workspace-grid">
-        <!-- Left Column: Business Profile & Document Attachment Workspace -->
-        <div class="stack">
-          <div class="card">
-            <div class="card-head">
-              <h3>1. Business Profile &amp; Countdown</h3>
-              <button type="button" class="btn btn-secondary btn-sm" id="newBizBtn">+ New Business</button>
+      <div class="row g-4 align-items-start">
+        <div class="col-lg-6 vstack gap-4">
+          <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+              <h3 class="h6 fw-bold text-navy mb-0"><i class="bi bi-building me-2 text-primary"></i>1. Business Profile &amp; Countdown</h3>
+              <button type="button" class="btn btn-outline-primary btn-sm fw-semibold" id="newBizBtn">
+                <i class="bi bi-plus-lg me-1"></i>New Business
+              </button>
             </div>
+            <div class="card-body">
+              <div class="mb-3">
+                <label class="form-label fw-semibold small" for="bizSelect">Select Registered Business</label>
+                <select class="form-select" id="bizSelect"></select>
+              </div>
 
-            <div class="field" style="margin-bottom: 12px;">
-              <label for="bizSelect">Select Registered Business</label>
-              <select id="bizSelect"></select>
+              <form id="bizProfileForm" class="vstack gap-3">
+                <input type="hidden" id="bizIdInput" />
+                <div class="row g-2">
+                  <div class="col-sm-7">
+                    <label class="form-label fw-semibold small" for="bizNameInput">Business Name</label>
+                    <input type="text" class="form-control" id="bizNameInput" required placeholder="e.g. Banay-banay Fresh Mart" />
+                  </div>
+                  <div class="col-sm-5">
+                    <label class="form-label fw-semibold small" for="bizBarangayInput">Barangay</label>
+                    <select class="form-select" id="bizBarangayInput" required>
+                      <option value="Banay-banay">Banay-banay</option>
+                      <option value="Baclaran">Baclaran</option>
+                      <option value="Bigaa">Bigaa</option>
+                      <option value="Butong">Butong</option>
+                      <option value="Gulod">Gulod</option>
+                      <option value="Mamatid">Mamatid</option>
+                      <option value="Marinig">Marinig</option>
+                      <option value="Niugan">Niugan</option>
+                      <option value="Pulo">Pulo</option>
+                      <option value="Sala">Sala</option>
+                      <option value="San Isidro">San Isidro</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label class="form-label fw-semibold small" for="bizAddressInput">Business Address</label>
+                  <input type="text" class="form-control" id="bizAddressInput" required placeholder="Street / Block / Lot in Cabuyao City" />
+                </div>
+
+                <div class="row g-2">
+                  <div class="col-sm-7">
+                    <label class="form-label fw-semibold small" for="bizCategoryInput">Business Category</label>
+                    <select class="form-select" id="bizCategoryInput" required></select>
+                  </div>
+                  <div class="col-sm-5">
+                    <label class="form-label fw-semibold small" for="bizExpiryInput">Permit Expiry Date</label>
+                    <input type="date" class="form-control" id="bizExpiryInput" required />
+                  </div>
+                </div>
+
+                <div id="liveCountdownBox" class="alert mb-0 py-2 px-3 small d-none"></div>
+
+                <div class="d-flex gap-2 flex-wrap">
+                  <button type="submit" class="btn btn-outline-secondary flex-fill fw-semibold" id="saveBizBtn">
+                    <i class="bi bi-save me-1"></i>Save / Update Profile
+                  </button>
+                  <button type="button" class="btn btn-primary flex-fill fw-semibold" id="startDraftBtn">
+                    <i class="bi bi-paperclip me-1"></i>Attach Docs for This Business
+                  </button>
+                </div>
+              </form>
             </div>
-
-            <form id="bizProfileForm" class="stack">
-              <input type="hidden" id="bizIdInput" />
-              <div class="form-row">
-                <div class="field">
-                  <label for="bizNameInput">Business Name</label>
-                  <input type="text" id="bizNameInput" required placeholder="e.g. Banay-banay Fresh Mart" />
-                </div>
-                <div class="field">
-                  <label for="bizBarangayInput">Barangay</label>
-                  <select id="bizBarangayInput" required>
-                    <option value="Banay-banay">Banay-banay</option>
-                    <option value="Baclaran">Baclaran</option>
-                    <option value="Bigaa">Bigaa</option>
-                    <option value="Butong">Butong</option>
-                    <option value="Gulod">Gulod</option>
-                    <option value="Mamatid">Mamatid</option>
-                    <option value="Marinig">Marinig</option>
-                    <option value="Niugan">Niugan</option>
-                    <option value="Pulo">Pulo</option>
-                    <option value="Sala">Sala</option>
-                    <option value="San Isidro">San Isidro</option>
-                  </select>
-                </div>
-              </div>
-
-              <div class="field">
-                <label for="bizAddressInput">Business Address</label>
-                <input type="text" id="bizAddressInput" required placeholder="Street / Block / Lot in Cabuyao City" />
-              </div>
-
-              <div class="form-row">
-                <div class="field">
-                  <label for="bizCategoryInput">Business Category</label>
-                  <select id="bizCategoryInput" required></select>
-                </div>
-                <div class="field">
-                  <label for="bizExpiryInput">Permit Expiry Date</label>
-                  <input type="date" id="bizExpiryInput" required />
-                </div>
-              </div>
-
-              <div id="liveCountdownBox" class="preview-box hidden"></div>
-
-              <div class="form-row">
-                <button type="submit" class="btn btn-secondary" id="saveBizBtn">Save / Update Business Profile</button>
-                <button type="button" class="btn btn-primary" id="startDraftBtn">Attach Docs for This Business</button>
-              </div>
-            </form>
           </div>
 
-          <!-- Step 2: Active Attachment & Completeness Panel -->
-          <div id="attachmentWorkspaceCard" class="card hidden">
-            <div class="card-head">
+          <div id="attachmentWorkspaceCard" class="card border-0 shadow-sm d-none">
+            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center gap-2">
               <div>
-                <h3>2. Attach Required Documents</h3>
-                <div id="activeDraftLabel" class="mono muted"></div>
+                <h3 class="h6 fw-bold text-navy mb-0"><i class="bi bi-folder-check me-2 text-success"></i>2. Attach Required Documents</h3>
+                <div id="activeDraftLabel" class="small font-monospace text-secondary"></div>
               </div>
-              <span id="completenessPill" class="badge badge-warning">0% Complete</span>
+              <span id="completenessPill" class="badge text-bg-warning">0% Complete</span>
             </div>
-
-            <div class="progress-track">
-              <div id="checklistProgressBar" class="progress-fill" style="width: 0%;"></div>
+            <div class="card-body">
+              <div class="progress mb-3" style="height: 10px;">
+                <div id="checklistProgressBar" class="progress-bar bg-success" role="progressbar" style="width: 0%;"></div>
+              </div>
+              <div id="missingItemsBanner" class="alert alert-warning py-2 px-3 small d-none"></div>
+              <div id="docUploadRows" class="list-group mb-3"></div>
+              <button type="button" class="btn btn-primary w-100 fw-semibold" id="submitDraftBtn">
+                <i class="bi bi-send-check me-1"></i>Check Completeness &amp; Submit Application
+              </button>
             </div>
-            <div id="missingItemsBanner" class="preview-box due-soon hidden" style="margin-bottom: 12px;"></div>
-            <div id="docUploadRows" class="stack" style="margin-bottom: 14px;"></div>
-
-            <button type="button" class="btn btn-primary btn-block" id="submitDraftBtn">
-              Check Completeness &amp; Submit Application
-            </button>
           </div>
         </div>
 
-        <!-- Right Column: Applications & QR Slips -->
-        <div class="card">
-          <div class="card-head">
-            <h3>My Pre-Screening Applications &amp; QR Slips</h3>
-            <span class="muted">Track status &amp; print issued slips</span>
+        <div class="col-lg-6">
+          <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+              <h3 class="h6 fw-bold text-navy mb-0"><i class="bi bi-list-check me-2 text-primary"></i>My Pre-Screening Applications &amp; QR Slips</h3>
+              <span class="small text-secondary">Live status &amp; slips</span>
+            </div>
+            <div class="card-body">
+              <div id="msmeAppsList" class="vstack gap-3"></div>
+            </div>
           </div>
-          <div id="msmeAppsList" class="apps-list"></div>
         </div>
       </div>
     </section>
 
     <!-- VIEW 4: Compliance Staff & Barangay Admin Workspace -->
-    <section id="staffView" class="hidden">
-      <div class="page-head">
+    <section id="staffView" class="d-none">
+      <div class="d-flex justify-content-between align-items-end flex-wrap gap-3 mb-3">
         <div>
-          <h2 id="staffPortalTitle">Barangay Compliance Queue &amp; Reports</h2>
-          <p class="muted">Inspect attached documents, mark Pre-Screened or For Revision, manage rules, and export CSV reports.</p>
+          <h2 id="staffPortalTitle" class="h4 fw-bold text-navy mb-1">Barangay Compliance Queue &amp; Reports</h2>
+          <p class="text-secondary small mb-0">Inspect attached documents, mark Pre-Screened or For Revision, manage rules, and export CSV reports.</p>
         </div>
-        <div class="head-actions">
-          <button type="button" class="btn btn-secondary hidden" id="toggleAdminPanelBtn">Manage Categories &amp; Penalty Rules</button>
-          <button type="button" class="btn btn-primary" id="exportCsvBtn">Export Filtered CSV</button>
+        <div class="d-flex gap-2 flex-wrap">
+          <button type="button" class="btn btn-outline-secondary btn-sm fw-semibold d-none" id="toggleAdminPanelBtn">
+            <i class="bi bi-sliders me-1"></i>Manage Categories &amp; Penalty Rules
+          </button>
+          <button type="button" class="btn btn-primary btn-sm fw-semibold" id="exportCsvBtn">
+            <i class="bi bi-filetype-csv me-1"></i>Export Filtered CSV
+          </button>
         </div>
       </div>
 
-      <div class="kpi-grid" id="staffKpis"></div>
+      <div class="row g-3 mb-4" id="staffKpis"></div>
 
-      <!-- Admin-only: Categories/Checklists & PenaltyRule Management -->
-      <div id="adminManageCard" class="card hidden" style="margin-bottom: 20px;">
-        <div class="card-head">
-          <h3>Barangay Admin Configuration (Checklists &amp; Penalty Rules)</h3>
-          <button type="button" class="btn btn-ghost btn-sm" id="closeAdminPanelBtn">Close</button>
+      <!-- Admin-only Configuration -->
+      <div id="adminManageCard" class="card border-0 shadow-sm mb-4 d-none">
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+          <h3 class="h6 fw-bold text-navy mb-0"><i class="bi bi-gear-fill me-2 text-primary"></i>Barangay Admin Configuration (Checklists &amp; Penalty Rules)</h3>
+          <button type="button" class="btn-close" id="closeAdminPanelBtn" aria-label="Close"></button>
         </div>
+        <div class="card-body">
+          <div class="row g-4">
+            <div class="col-lg-5 vstack gap-3">
+              <div class="alert alert-info py-2 px-3 small mb-0" id="activePenaltyRuleBanner"></div>
+              <form id="penaltyRuleForm" class="vstack gap-2 border rounded-3 p-3 bg-body-tertiary">
+                <h4 class="h6 fw-bold text-navy mb-1">Update Active Penalty Rule</h4>
+                <div class="row g-2">
+                  <div class="col-sm-6">
+                    <label class="form-label fw-semibold small" for="ruleRateInput">Surcharge Rate (0.25 = 25%)</label>
+                    <input type="number" class="form-control form-control-sm" id="ruleRateInput" required min="0" max="2" step="0.05" value="0.25" />
+                  </div>
+                  <div class="col-sm-6">
+                    <label class="form-label fw-semibold small" for="ruleEffectiveInput">Effective From</label>
+                    <input type="date" class="form-control form-control-sm" id="ruleEffectiveInput" required />
+                  </div>
+                </div>
+                <div>
+                  <label class="form-label fw-semibold small" for="ruleNotesInput">Ordinance / Rule Notes</label>
+                  <input type="text" class="form-control form-control-sm" id="ruleNotesInput" placeholder="e.g. Updated 2026 Barangay Surcharge Schedule" />
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm fw-semibold mt-1">Save Penalty Rule</button>
+              </form>
+              <div>
+                <div class="small fw-bold text-secondary mb-2">Recent Penalty Rule History</div>
+                <div id="penaltyRuleHistory" class="vstack gap-2"></div>
+              </div>
+            </div>
 
-        <div class="workspace-grid">
-          <!-- Manage Penalty Rules -->
-          <div class="stack">
-            <div class="preview-box" id="activePenaltyRuleBanner"></div>
-            <form id="penaltyRuleForm" class="stack">
-              <h4>Update Active Penalty Rule</h4>
-              <div class="form-row">
-                <div class="field">
-                  <label for="ruleRateInput">Monthly Surcharge Rate (0.25 = 25%)</label>
-                  <input type="number" id="ruleRateInput" required min="0" max="2" step="0.05" value="0.25" />
+            <div class="col-lg-7 vstack gap-3">
+              <h4 class="h6 fw-bold text-navy mb-0">Business Categories &amp; Mandatory Checklists</h4>
+              <div id="existingCategoriesList" class="vstack gap-2"></div>
+              <form id="categoryManageForm" class="vstack gap-2 border rounded-3 p-3 bg-body-tertiary">
+                <h4 class="h6 fw-bold text-navy mb-1" id="catFormTitle">Add New Business Category</h4>
+                <input type="hidden" id="editCategoryId" />
+                <div class="row g-2">
+                  <div class="col-sm-7">
+                    <label class="form-label fw-semibold small" for="catName">Category Name</label>
+                    <input type="text" class="form-control form-control-sm" id="catName" required placeholder="e.g. Bakery / Pastry Shop" />
+                  </div>
+                  <div class="col-sm-5">
+                    <label class="form-label fw-semibold small" for="catFee">Base Fee (PHP)</label>
+                    <input type="number" class="form-control form-control-sm" id="catFee" required min="0" step="50" value="600" />
+                  </div>
                 </div>
-                <div class="field">
-                  <label for="ruleEffectiveInput">Effective From</label>
-                  <input type="date" id="ruleEffectiveInput" required />
+                <div>
+                  <label class="form-label fw-semibold small" for="catDocs">Mandatory Requirement Items (one per line)</label>
+                  <textarea class="form-control form-control-sm" id="catDocs" rows="3" required placeholder="Valid Government-Issued ID&#10;DTI Business Name Registration&#10;Sanitary Permit"></textarea>
                 </div>
+                <div class="d-flex gap-2">
+                  <button type="submit" class="btn btn-primary btn-sm fw-semibold" id="saveCatBtn">Save Category &amp; Checklist</button>
+                  <button type="button" class="btn btn-outline-secondary btn-sm d-none" id="cancelEditCatBtn">Cancel Edit</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Filters & Table -->
+      <div class="card border-0 shadow-sm">
+        <div class="card-body">
+          <div class="row g-2 mb-3 align-items-center">
+            <div class="col-lg-3 col-md-6">
+              <div class="input-group input-group-sm">
+                <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+                <input type="search" class="form-control" id="filterSearch" placeholder="Business, owner, or ref..." />
               </div>
-              <div class="field">
-                <label for="ruleNotesInput">Ordinance / Rule Notes</label>
-                <input type="text" id="ruleNotesInput" placeholder="e.g. Updated 2026 Barangay Surcharge Schedule" />
-              </div>
-              <button type="submit" class="btn btn-primary">Save Penalty Rule</button>
-            </form>
-            <div>
-              <h4 style="margin:6px 0;">Recent Penalty Rule History</h4>
-              <div id="penaltyRuleHistory" class="stack"></div>
+            </div>
+            <div class="col-lg-2 col-md-3 col-6">
+              <select class="form-select form-select-sm" id="filterBarangay">
+                <option value="">All Barangays</option>
+                <option value="Banay-banay">Banay-banay</option>
+                <option value="Mamatid">Mamatid</option>
+                <option value="Marinig">Marinig</option>
+                <option value="Pulo">Pulo</option>
+                <option value="Sala">Sala</option>
+                <option value="San Isidro">San Isidro</option>
+              </select>
+            </div>
+            <div class="col-lg-2 col-md-3 col-6">
+              <select class="form-select form-select-sm" id="filterCategory">
+                <option value="">All Categories</option>
+              </select>
+            </div>
+            <div class="col-lg-2 col-md-4 col-6">
+              <select class="form-select form-select-sm" id="filterStatus">
+                <option value="">All Statuses</option>
+                <option value="Submitted">Submitted</option>
+                <option value="For Revision">For Revision</option>
+                <option value="Pre-Screened">Pre-Screened</option>
+                <option value="Expired">Expired</option>
+              </select>
+            </div>
+            <div class="col-lg-1 col-md-3 col-6">
+              <input type="date" class="form-control form-control-sm" id="filterFromDate" title="Submitted From Date" />
+            </div>
+            <div class="col-lg-1 col-md-3 col-6">
+              <input type="date" class="form-control form-control-sm" id="filterToDate" title="Submitted To Date" />
+            </div>
+            <div class="col-lg-1 col-md-2 col-6 d-grid">
+              <button type="button" class="btn btn-outline-secondary btn-sm fw-semibold" id="clearFiltersBtn">Reset</button>
             </div>
           </div>
 
-          <!-- Manage Categories & RequirementItems -->
-          <div class="stack">
-            <h4>Business Categories &amp; Mandatory Checklists</h4>
-            <div id="existingCategoriesList" class="stack"></div>
-            <form id="categoryManageForm" class="stack">
-              <h4 id="catFormTitle">Add New Business Category</h4>
-              <input type="hidden" id="editCategoryId" />
-              <div class="form-row">
-                <div class="field">
-                  <label for="catName">Category Name</label>
-                  <input type="text" id="catName" required placeholder="e.g. Bakery / Pastry Shop" />
-                </div>
-                <div class="field">
-                  <label for="catFee">Base Clearance Fee (PHP)</label>
-                  <input type="number" id="catFee" required min="0" step="50" value="600" />
-                </div>
-              </div>
-              <div class="field">
-                <label for="catDocs">Mandatory Requirement Items (one per line)</label>
-                <textarea id="catDocs" rows="4" required placeholder="Valid Government-Issued ID&#10;DTI Business Name Registration&#10;Sanitary Permit"></textarea>
-              </div>
-              <div class="form-row">
-                <button type="submit" class="btn btn-primary" id="saveCatBtn">Save Category &amp; Checklist</button>
-                <button type="button" class="btn btn-secondary hidden" id="cancelEditCatBtn">Cancel Edit</button>
-              </div>
-            </form>
+          <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 small">
+              <thead class="table-light">
+                <tr>
+                  <th>Reference</th>
+                  <th>Business &amp; Owner</th>
+                  <th>Barangay / Category</th>
+                  <th>Attachments</th>
+                  <th>Renewal Countdown</th>
+                  <th>Est. Penalty</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="staffQueueBody"></tbody>
+            </table>
           </div>
-        </div>
-      </div>
-
-      <!-- Queue Filters & Table -->
-      <div class="card">
-        <div class="filters-bar-wide">
-          <input type="search" id="filterSearch" placeholder="Search business, owner, or reference code..." />
-          <select id="filterBarangay">
-            <option value="">All Barangays</option>
-            <option value="Banay-banay">Banay-banay</option>
-            <option value="Mamatid">Mamatid</option>
-            <option value="Marinig">Marinig</option>
-            <option value="Pulo">Pulo</option>
-            <option value="Sala">Sala</option>
-            <option value="San Isidro">San Isidro</option>
-          </select>
-          <select id="filterCategory">
-            <option value="">All Categories</option>
-          </select>
-          <select id="filterStatus">
-            <option value="">All Statuses</option>
-            <option value="Submitted">Submitted</option>
-            <option value="For Revision">For Revision</option>
-            <option value="Pre-Screened">Pre-Screened</option>
-            <option value="Expired">Expired</option>
-          </select>
-          <input type="date" id="filterFromDate" title="Submitted From Date" />
-          <input type="date" id="filterToDate" title="Submitted To Date" />
-          <button type="button" class="btn btn-secondary" id="clearFiltersBtn">Reset</button>
-        </div>
-
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>Reference</th>
-                <th>Business &amp; Owner</th>
-                <th>Barangay / Category</th>
-                <th>Attachments</th>
-                <th>Renewal Countdown</th>
-                <th>Est. Penalty</th>
-                <th>Status</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody id="staffQueueBody"></tbody>
-          </table>
         </div>
       </div>
     </section>
   </main>
 
-  <!-- MODAL 1: Compliance Staff Review -->
-  <div id="reviewModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="reviewModalTitle">
-    <div class="modal modal-wide">
-      <div class="modal-head">
-        <h3 id="reviewModalTitle">Review Pre-Screening Application</h3>
-        <button type="button" class="btn btn-ghost btn-sm" id="closeReviewModalBtn">&times;</button>
+  <!-- MODAL 1: Compliance Staff Review (Bootstrap Modal Scrollable) -->
+  <div class="modal fade" id="reviewModal" tabindex="-1" aria-labelledby="reviewModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title fw-bold text-navy" id="reviewModalTitle">
+            <i class="bi bi-clipboard2-check me-2 text-primary"></i>Review Pre-Screening Application
+          </h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <div id="reviewModalSummary" class="alert alert-light border small mb-3"></div>
+          <div id="reviewDocsList" class="vstack gap-2 mb-3"></div>
+          <form id="reviewForm" class="vstack gap-3">
+            <input type="hidden" id="reviewAppId" />
+            <div class="row g-3">
+              <div class="col-md-7">
+                <label class="form-label fw-semibold small" for="reviewStatus">Compliance Decision</label>
+                <select class="form-select" id="reviewStatus" required>
+                  <option value="Submitted">Submitted</option>
+                  <option value="For Revision">Return for Revision</option>
+                  <option value="Pre-Screened">Mark as Pre-Screened (Generate QR Slip)</option>
+                  <option value="Expired">Expired</option>
+                </select>
+              </div>
+              <div class="col-md-5">
+                <label class="form-label fw-semibold small" for="reviewExpiry">Permit Expiry / Valid Until</label>
+                <input type="date" class="form-control" id="reviewExpiry" required />
+              </div>
+            </div>
+            <div>
+              <label class="form-label fw-semibold small" for="reviewRemarks">Remarks / Revision Instructions</label>
+              <textarea class="form-control" id="reviewRemarks" rows="3" placeholder="Enter verification remarks or missing/unclear document instructions..."></textarea>
+            </div>
+          </form>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" form="reviewForm" class="btn btn-primary fw-semibold">
+            <i class="bi bi-check2-circle me-1"></i>Save Review Decision
+          </button>
+        </div>
       </div>
-      <div id="reviewModalSummary" class="modal-summary"></div>
-      <div id="reviewDocsList" class="stack" style="margin-bottom: 14px;"></div>
-      <form id="reviewForm" class="stack">
-        <input type="hidden" id="reviewAppId" />
-        <div class="form-row">
-          <div class="field">
-            <label for="reviewStatus">Compliance Decision</label>
-            <select id="reviewStatus" required>
-              <option value="Submitted">Submitted</option>
-              <option value="For Revision">Return for Revision</option>
-              <option value="Pre-Screened">Mark as Pre-Screened (Generate QR Slip)</option>
-              <option value="Expired">Expired</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="reviewExpiry">Permit Expiry / Valid Until Date</label>
-            <input type="date" id="reviewExpiry" required />
-          </div>
-        </div>
-        <div class="field">
-          <label for="reviewRemarks">Remarks / Revision Instructions</label>
-          <textarea id="reviewRemarks" rows="3" placeholder="Enter verification remarks or missing/unclear document instructions..."></textarea>
-        </div>
-        <div class="modal-actions">
-          <button type="button" class="btn btn-secondary" id="cancelReviewBtn">Cancel</button>
-          <button type="submit" class="btn btn-primary">Save Review Decision</button>
-        </div>
-      </form>
     </div>
   </div>
 
-  <!-- MODAL 2: Printable QR Clearance Slip -->
-  <div id="slipModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="slipModalTitle">
-    <div class="modal modal-wide">
-      <div class="modal-head no-print">
-        <h3 id="slipModalTitle">QR-Coded Barangay MSME Clearance Slip</h3>
-        <div class="head-actions">
-          <button type="button" class="btn btn-primary btn-sm" id="printSlipBtn">Print / Save PDF</button>
-          <button type="button" class="btn btn-ghost btn-sm" id="closeSlipModalBtn">&times;</button>
+  <!-- MODAL 2: Printable QR Clearance Slip (Bootstrap Modal) -->
+  <div class="modal fade" id="slipModal" tabindex="-1" aria-labelledby="slipModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header no-print">
+          <h5 class="modal-title fw-bold text-navy me-auto" id="slipModalTitle">
+            <i class="bi bi-qr-code me-2 text-primary"></i>QR-Coded Barangay MSME Clearance Slip
+          </h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <div id="slipPrintArea"></div>
+        </div>
+        <div class="modal-footer no-print">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+          <button type="button" class="btn btn-primary fw-semibold" id="printSlipBtn">
+            <i class="bi bi-printer me-1"></i>Print / Save PDF
+          </button>
         </div>
       </div>
-      <div id="slipPrintArea"></div>
     </div>
   </div>
 
+  <script src="/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

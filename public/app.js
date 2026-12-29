@@ -9,14 +9,24 @@ const state = {
 };
 
 const $ = id => document.getElementById(id);
+let reviewModalInstance = null;
+let slipModalInstance = null;
+let toastInstance = null;
 
 function showToast(message, type = 'info') {
-  const el = $('toast');
-  el.textContent = message;
-  el.className = `toast ${type}`;
-  el.classList.remove('hidden');
-  clearTimeout(showToast._timer);
-  showToast._timer = setTimeout(() => el.classList.add('hidden'), 3800);
+  const el = $('appToast');
+  const bgMap = {
+    info: 'text-bg-dark',
+    success: 'text-bg-success',
+    error: 'text-bg-danger',
+    warning: 'text-bg-warning'
+  };
+  el.className = `toast align-items-center border-0 shadow ${bgMap[type] || 'text-bg-dark'}`;
+  $('toastBody').textContent = message;
+  if (!toastInstance) {
+    toastInstance = new bootstrap.Toast(el, { delay: 3600 });
+  }
+  toastInstance.show();
 }
 
 async function api(url, options = {}) {
@@ -49,35 +59,55 @@ function formatPhp(num) {
 
 function statusBadge(status) {
   const map = {
-    Draft: 'badge-neutral',
-    Submitted: 'badge-info',
-    'For Revision': 'badge-warning',
-    'Pre-Screened': 'badge-success',
-    Expired: 'badge-danger'
+    Draft: 'text-bg-secondary',
+    Submitted: 'text-bg-primary',
+    'For Revision': 'text-bg-warning',
+    'Pre-Screened': 'text-bg-success',
+    Expired: 'text-bg-danger'
   };
-  return `<span class="badge ${map[status] || 'badge-neutral'}">${escapeHtml(status)}</span>`;
+  return `<span class="badge rounded-pill ${map[status] || 'text-bg-secondary'}">${escapeHtml(status)}</span>`;
 }
 
 function complianceBadge(c) {
   if (!c) return '';
-  if (c.complianceState === 'Overdue') return `<span class="badge badge-danger">${c.daysOverdue}d Overdue</span>`;
-  if (c.complianceState === 'Due Soon') return `<span class="badge badge-warning">${c.daysRemaining}d Left</span>`;
-  return `<span class="badge badge-success">${c.daysRemaining}d Left</span>`;
+  if (c.complianceState === 'Overdue') return `<span class="badge rounded-pill text-bg-danger">${c.daysOverdue}d Overdue</span>`;
+  if (c.complianceState === 'Due Soon') return `<span class="badge rounded-pill text-bg-warning">${c.daysRemaining}d Left</span>`;
+  return `<span class="badge rounded-pill text-bg-success">${c.daysRemaining}d Left</span>`;
 }
 
 function showView(viewId) {
-  ['authView', 'verifyView', 'msmeView', 'staffView'].forEach(id => $(id).classList.toggle('hidden', id !== viewId));
+  ['authView', 'verifyView', 'msmeView', 'staffView'].forEach(id => {
+    $(id).classList.toggle('d-none', id !== viewId);
+  });
 }
 
 function updateTopbar() {
   const chip = $('userChip');
   if (!state.user) {
-    chip.classList.add('hidden');
+    chip.classList.add('d-none');
+    chip.classList.remove('d-flex');
     return;
   }
-  chip.classList.remove('hidden');
+  chip.classList.remove('d-none');
+  chip.classList.add('d-flex');
   $('userNameText').textContent = state.user.full_name;
   $('userRoleBadge').textContent = state.user.role;
+}
+
+function renderKpiCard({ label, value, sub, icon, colorClass }) {
+  return `
+    <div class="col-sm-6 col-xl-3">
+      <div class="card border-0 shadow-sm h-100">
+        <div class="card-body d-flex align-items-center gap-3">
+          <div class="kpi-icon ${colorClass}"><i class="bi ${icon}"></i></div>
+          <div>
+            <div class="small text-secondary fw-semibold">${escapeHtml(label)}</div>
+            <div class="fs-4 fw-bold text-navy tabular-nums lh-sm my-1">${value}</div>
+            <div class="text-secondary" style="font-size:0.76rem;">${escapeHtml(sub)}</div>
+          </div>
+        </div>
+      </div>
+    </div>`;
 }
 
 async function loadCategoriesAndRules() {
@@ -93,20 +123,19 @@ async function loadCategoriesAndRules() {
     '<option value="">All Categories</option>' +
     state.categories.map(c => `<option value="${c.category_id}">${escapeHtml(c.category_name)}</option>`).join('');
 
-  // Admin panels
   if ($('existingCategoriesList')) {
     $('existingCategoriesList').innerHTML = state.categories
       .map(
         c => `
-      <div class="app-card">
-        <div class="app-card-top">
+      <div class="border rounded-3 p-3 bg-white">
+        <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
           <div>
-            <div class="app-card-title">${escapeHtml(c.category_name)}</div>
-            <div class="muted">Base Fee: <strong>${formatPhp(c.base_fee)}</strong> • ${c.requirement_items.length} mandatory requirements</div>
+            <div class="fw-bold text-navy small">${escapeHtml(c.category_name)}</div>
+            <div class="text-secondary" style="font-size:0.8rem;">Base Fee: <strong>${formatPhp(c.base_fee)}</strong> • ${c.requirement_items.length} mandatory requirements</div>
           </div>
-          <button type="button" class="btn btn-secondary btn-sm" onclick="startEditCategory(${c.category_id})">Edit</button>
+          <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" onclick="startEditCategory(${c.category_id})">Edit</button>
         </div>
-        <div class="muted">${c.requirement_items.map(i => escapeHtml(i.description)).join(' • ')}</div>
+        <div class="text-secondary" style="font-size:0.78rem;">${c.requirement_items.map(i => escapeHtml(i.description)).join(' • ')}</div>
       </div>`
       )
       .join('');
@@ -115,9 +144,9 @@ async function loadCategoriesAndRules() {
   if ($('activePenaltyRuleBanner') && state.activePenaltyRule) {
     const r = state.activePenaltyRule;
     $('activePenaltyRuleBanner').innerHTML = `
-      <strong>Active Penalty Rule (#${r.rule_id}):</strong>
+      <strong><i class="bi bi-percent me-1"></i>Active Penalty Rule (#${r.rule_id}):</strong>
       ${Math.round(r.surcharge_rate * 100)}% per overdue month (effective ${escapeHtml(r.effective_from)})<br />
-      <span class="muted">${escapeHtml(r.notes || '')}</span>`;
+      <span class="text-secondary">${escapeHtml(r.notes || '')}</span>`;
     $('ruleRateInput').value = r.surcharge_rate;
     $('ruleEffectiveInput').value = r.effective_from;
   }
@@ -126,9 +155,9 @@ async function loadCategoriesAndRules() {
     $('penaltyRuleHistory').innerHTML = ruleRes.history
       .map(
         h => `
-      <div class="preview-box" style="padding:8px 10px;font-size:0.82rem;">
+      <div class="border rounded-2 p-2 bg-white small">
         <strong>${Math.round(h.surcharge_rate * 100)}% / month</strong> • Effective ${escapeHtml(h.effective_from)}
-        ${h.notes ? `<div class="muted">${escapeHtml(h.notes)}</div>` : ''}
+        ${h.notes ? `<div class="text-secondary" style="font-size:0.78rem;">${escapeHtml(h.notes)}</div>` : ''}
       </div>`
       )
       .join('');
@@ -143,7 +172,7 @@ window.startEditCategory = function startEditCategory(categoryId) {
   $('catName').value = cat.category_name;
   $('catFee').value = cat.base_fee;
   $('catDocs').value = cat.requirement_items.map(i => i.description).join('\n');
-  $('cancelEditCatBtn').classList.remove('hidden');
+  $('cancelEditCatBtn').classList.remove('d-none');
 };
 
 function resetCategoryForm() {
@@ -152,7 +181,7 @@ function resetCategoryForm() {
   $('catName').value = '';
   $('catFee').value = '600';
   $('catDocs').value = '';
-  $('cancelEditCatBtn').classList.add('hidden');
+  $('cancelEditCatBtn').classList.add('d-none');
 }
 
 async function refreshLiveCountdown() {
@@ -160,7 +189,7 @@ async function refreshLiveCountdown() {
   const expiry = $('bizExpiryInput').value;
   const box = $('liveCountdownBox');
   if (!catId || !expiry) {
-    box.classList.add('hidden');
+    box.classList.add('d-none');
     return;
   }
   try {
@@ -170,25 +199,25 @@ async function refreshLiveCountdown() {
     });
     const c = data.compliance;
     if (!c) {
-      box.classList.add('hidden');
+      box.classList.add('d-none');
       return;
     }
-    const cls = c.complianceState === 'Overdue' ? 'overdue' : c.complianceState === 'Due Soon' ? 'due-soon' : 'compliant';
-    box.className = `preview-box ${cls}`;
-    box.classList.remove('hidden');
+    const cls = c.complianceState === 'Overdue' ? 'alert-danger' : c.complianceState === 'Due Soon' ? 'alert-warning' : 'alert-success';
+    box.className = `alert ${cls} mb-0 py-2 px-3 small`;
+    box.classList.remove('d-none');
 
     if (c.complianceState === 'Overdue') {
       box.innerHTML = `
-        <strong>Overdue by ${c.daysOverdue} day(s)</strong> (${c.monthsOverdue} month block${c.monthsOverdue > 1 ? 's' : ''})<br />
+        <strong><i class="bi bi-exclamation-octagon me-1"></i>Overdue by ${c.daysOverdue} day(s)</strong> (${c.monthsOverdue} month block${c.monthsOverdue > 1 ? 's' : ''})<br />
         Estimated Surcharge: <strong>${formatPhp(c.estimatedPenalty)}</strong>
-        <span class="muted">(${formatPhp(c.baseFee)} &times; ${Math.round(c.surchargeRate * 100)}% &times; ${c.monthsOverdue} mo)</span>`;
+        (${formatPhp(c.baseFee)} &times; ${Math.round(c.surchargeRate * 100)}% &times; ${c.monthsOverdue} mo)`;
     } else if (c.complianceState === 'Due Soon') {
-      box.innerHTML = `<strong>Renewal Due Soon:</strong> ${c.daysRemaining} day(s) left before ${c.permitExpiryDate}. No penalty.`;
+      box.innerHTML = `<strong><i class="bi bi-clock-history me-1"></i>Renewal Due Soon:</strong> ${c.daysRemaining} day(s) left before ${c.permitExpiryDate}. No penalty.`;
     } else {
-      box.innerHTML = `<strong>Compliant Timeline:</strong> ${c.daysRemaining} day(s) left until ${c.permitExpiryDate}. No penalty.`;
+      box.innerHTML = `<strong><i class="bi bi-check-circle me-1"></i>Compliant Timeline:</strong> ${c.daysRemaining} day(s) left until ${c.permitExpiryDate}. No penalty.`;
     }
   } catch {
-    box.classList.add('hidden');
+    box.classList.add('d-none');
   }
 }
 
@@ -220,12 +249,12 @@ async function loadMsmeWorkspace() {
     .filter(a => a.status !== 'Draft')
     .reduce((sum, a) => sum + (a.compliance?.estimatedPenalty || 0), 0);
 
-  $('msmeKpis').innerHTML = `
-    <div class="kpi-card"><div class="kpi-label">Registered Businesses</div><div class="kpi-value">${state.businesses.length}</div><div class="kpi-sub">Active profiles</div></div>
-    <div class="kpi-card"><div class="kpi-label">Pre-Screened Valid</div><div class="kpi-value" style="color:var(--green)">${appRes.summary.pre_screened}</div><div class="kpi-sub">Printable QR slips</div></div>
-    <div class="kpi-card"><div class="kpi-label">Due Soon / Overdue</div><div class="kpi-value" style="color:var(--amber)">${appRes.summary.due_soon_count + appRes.summary.overdue_count}</div><div class="kpi-sub">Renewal attention</div></div>
-    <div class="kpi-card"><div class="kpi-label">Est. Surcharges</div><div class="kpi-value" style="color:var(--red)">${formatPhp(totalPenalty)}</div><div class="kpi-sub">Active rate: ${Math.round((appRes.activeRule?.surcharge_rate || 0.25) * 100)}%/mo</div></div>
-  `;
+  $('msmeKpis').innerHTML = [
+    renderKpiCard({ label: 'Registered Businesses', value: state.businesses.length, sub: 'Active profiles', icon: 'bi-building', colorClass: 'bg-primary bg-opacity-10 text-primary' }),
+    renderKpiCard({ label: 'Pre-Screened Valid', value: appRes.summary.pre_screened, sub: 'Printable QR slips', icon: 'bi-patch-check-fill', colorClass: 'bg-success bg-opacity-10 text-success' }),
+    renderKpiCard({ label: 'Due Soon / Overdue', value: appRes.summary.due_soon_count + appRes.summary.overdue_count, sub: 'Needs renewal action', icon: 'bi-exclamation-triangle-fill', colorClass: 'bg-warning bg-opacity-10 text-warning' }),
+    renderKpiCard({ label: 'Est. Surcharges', value: formatPhp(totalPenalty), sub: `Rate: ${Math.round((appRes.activeRule?.surcharge_rate || 0.25) * 100)}%/mo`, icon: 'bi-cash-stack', colorClass: 'bg-danger bg-opacity-10 text-danger' })
+  ].join('');
 
   renderMsmeApplicationsList();
 
@@ -235,7 +264,7 @@ async function loadMsmeWorkspace() {
       renderAttachmentWorkspace(refreshed);
     } else {
       state.activeDraft = null;
-      $('attachmentWorkspaceCard').classList.add('hidden');
+      $('attachmentWorkspaceCard').classList.add('d-none');
     }
   }
 }
@@ -265,45 +294,41 @@ function clearBusinessForm() {
 
 function renderAttachmentWorkspace(app) {
   state.activeDraft = app;
-  $('attachmentWorkspaceCard').classList.remove('hidden');
+  $('attachmentWorkspaceCard').classList.remove('d-none');
   $('activeDraftLabel').textContent = `${app.reference_code} • ${app.business_name} (${app.status})`;
   $('checklistProgressBar').style.width = `${app.completeness_pct}%`;
 
   const pill = $('completenessPill');
   pill.textContent = `${app.matched_count}/${app.total_required} Attached (${app.completeness_pct}%)`;
-  pill.className = `badge ${app.is_complete ? 'badge-success' : 'badge-warning'}`;
+  pill.className = `badge rounded-pill ${app.is_complete ? 'text-bg-success' : 'text-bg-warning'}`;
 
   const missingBox = $('missingItemsBanner');
   if (app.missing_items.length > 0) {
-    missingBox.classList.remove('hidden');
+    missingBox.classList.remove('d-none');
     missingBox.innerHTML = `<strong>Missing Mandatory Requirements:</strong> ${app.missing_items.map(escapeHtml).join(', ')}`;
   } else {
-    missingBox.classList.add('hidden');
+    missingBox.classList.add('d-none');
   }
 
   $('docUploadRows').innerHTML = app.checklist
     .map(
       item => `
-    <div class="doc-upload-row">
-      <div class="doc-upload-top">
-        <div>
-          <strong>${escapeHtml(item.description)}</strong>
-          ${item.is_mandatory ? '<span class="badge badge-neutral" style="margin-left:6px;">Mandatory</span>' : ''}
+    <div class="list-group-item">
+      <div class="d-flex justify-content-between align-items-center gap-2 mb-2 flex-wrap">
+        <div class="small fw-semibold text-navy">
+          ${escapeHtml(item.description)}
+          ${item.is_mandatory ? '<span class="badge text-bg-light border ms-1">Mandatory</span>' : ''}
         </div>
-        ${
-          item.is_provided
-            ? `<span class="badge badge-success">Attached</span>`
-            : `<span class="badge badge-danger">Missing</span>`
-        }
+        ${item.is_provided ? '<span class="badge text-bg-success">Attached</span>' : '<span class="badge text-bg-danger">Missing</span>'}
       </div>
-      <div class="doc-upload-controls">
-        <input type="file" class="doc-file-input" id="file_item_${item.item_id}" accept=".pdf,.jpg,.jpeg,.png,.txt" />
-        <button type="button" class="btn btn-secondary btn-sm" onclick="uploadRequirementFile(${app.application_id}, ${item.item_id})">
-          ${item.is_provided ? 'Replace File' : 'Attach File'}
+      <div class="d-flex align-items-center gap-2 flex-wrap">
+        <input type="file" class="form-control form-control-sm" style="flex:1;min-width:170px;" id="file_item_${item.item_id}" accept=".pdf,.jpg,.jpeg,.png,.txt" />
+        <button type="button" class="btn btn-outline-secondary btn-sm fw-semibold" onclick="uploadRequirementFile(${app.application_id}, ${item.item_id})">
+          <i class="bi bi-upload me-1"></i>${item.is_provided ? 'Replace' : 'Attach File'}
         </button>
         ${
           item.document_id
-            ? `<a href="/api/documents/${item.document_id}/file" target="_blank" class="link-btn" style="font-size:0.82rem;">View (${escapeHtml(item.original_name)})</a>`
+            ? `<a href="/api/documents/${item.document_id}/file" target="_blank" class="btn btn-link btn-sm p-0 fw-semibold">View (${escapeHtml(item.original_name)})</a>`
             : ''
         }
       </div>
@@ -342,41 +367,41 @@ window.openDraftEditor = function openDraftEditor(appId) {
 function renderMsmeApplicationsList() {
   const list = $('msmeAppsList');
   if (state.applications.length === 0) {
-    list.innerHTML = '<p class="muted">No applications yet. Save a business profile on the left and click <strong>Attach Docs for This Business</strong>.</p>';
+    list.innerHTML = '<p class="text-secondary small mb-0">No applications yet. Save a business profile on the left and click <strong>Attach Docs for This Business</strong>.</p>';
     return;
   }
 
   list.innerHTML = state.applications
     .map(
       app => `
-    <div class="app-card">
-      <div class="app-card-top">
+    <div class="border rounded-3 p-3 bg-body-tertiary">
+      <div class="d-flex justify-content-between align-items-start gap-2 mb-2 flex-wrap">
         <div>
-          <div class="app-card-title">${escapeHtml(app.business_name)}</div>
-          <div class="mono muted">${escapeHtml(app.reference_code)} • ${escapeHtml(app.category_name)}</div>
+          <div class="fw-bold text-navy">${escapeHtml(app.business_name)}</div>
+          <div class="font-monospace small text-secondary">${escapeHtml(app.reference_code)} • ${escapeHtml(app.category_name)}</div>
         </div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">
+        <div class="d-flex gap-1 flex-wrap">
           ${complianceBadge(app.compliance)}
           ${statusBadge(app.status)}
         </div>
       </div>
-      <div class="app-card-meta">
-        <span>Brgy. ${escapeHtml(app.barangay)}</span>
-        <span>Docs: <strong>${app.matched_count}/${app.total_required} (${app.completeness_pct}%)</strong></span>
-        <span>Expiry: <strong>${escapeHtml(app.permit_expiry)}</strong></span>
-        <span>Est. Penalty: <strong>${formatPhp(app.compliance.estimatedPenalty)}</strong></span>
+      <div class="d-flex flex-wrap gap-3 small text-secondary mb-2">
+        <span><i class="bi bi-geo-alt me-1"></i>Brgy. ${escapeHtml(app.barangay)}</span>
+        <span><i class="bi bi-paperclip me-1"></i>${app.matched_count}/${app.total_required} (${app.completeness_pct}%)</span>
+        <span><i class="bi bi-calendar-event me-1"></i>${escapeHtml(app.permit_expiry)}</span>
+        <span><i class="bi bi-cash me-1"></i>${formatPhp(app.compliance.estimatedPenalty)}</span>
       </div>
-      ${app.remarks ? `<div class="app-card-remarks"><strong>Remarks:</strong> ${escapeHtml(app.remarks)}</div>` : ''}
-      <div class="app-card-actions">
+      ${app.remarks ? `<div class="alert alert-light border-start border-primary border-3 py-2 px-3 small mb-2"><strong>Remarks:</strong> ${escapeHtml(app.remarks)}</div>` : ''}
+      <div class="d-flex gap-2 flex-wrap align-items-center">
         ${
           ['Draft', 'For Revision'].includes(app.status)
-            ? `<button type="button" class="btn btn-primary btn-sm" onclick="openDraftEditor(${app.application_id})">Attach Docs &amp; Submit</button>`
+            ? `<button type="button" class="btn btn-primary btn-sm fw-semibold" onclick="openDraftEditor(${app.application_id})"><i class="bi bi-paperclip me-1"></i>Attach Docs &amp; Submit</button>`
             : ''
         }
         ${
           app.clearance_slip
-            ? `<button type="button" class="btn btn-primary btn-sm" onclick="openSlipModal(${app.application_id})">Print QR Clearance Slip</button>`
-            : `<span class="muted" style="font-size:0.8rem;">QR slip issued once marked Pre-Screened.</span>`
+            ? `<button type="button" class="btn btn-success btn-sm fw-semibold" onclick="openSlipModal(${app.application_id})"><i class="bi bi-qr-code me-1"></i>Print QR Clearance Slip</button>`
+            : `<span class="small text-secondary"><i class="bi bi-hourglass-split me-1"></i>QR slip issued once marked Pre-Screened.</span>`
         }
       </div>
     </div>`
@@ -397,16 +422,16 @@ async function loadStaffQueue() {
   state.applications = data.applications;
   state.today = data.today;
 
-  $('staffKpis').innerHTML = `
-    <div class="kpi-card"><div class="kpi-label">Filtered Applications</div><div class="kpi-value">${data.summary.total}</div><div class="kpi-sub">Queue records</div></div>
-    <div class="kpi-card"><div class="kpi-label">Needs Review</div><div class="kpi-value" style="color:var(--blue)">${data.summary.submitted + data.summary.for_revision}</div><div class="kpi-sub">${data.summary.submitted} Submitted, ${data.summary.for_revision} Revision</div></div>
-    <div class="kpi-card"><div class="kpi-label">Pre-Screened Valid</div><div class="kpi-value" style="color:var(--green)">${data.summary.pre_screened}</div><div class="kpi-sub">Active QR clearances</div></div>
-    <div class="kpi-card"><div class="kpi-label">Overdue / Expired</div><div class="kpi-value" style="color:var(--red)">${data.summary.overdue_count}</div><div class="kpi-sub">Rate: ${Math.round((data.activeRule?.surcharge_rate || 0.25) * 100)}%/mo</div></div>
-  `;
+  $('staffKpis').innerHTML = [
+    renderKpiCard({ label: 'Filtered Applications', value: data.summary.total, sub: 'Queue records', icon: 'bi-folder2-open', colorClass: 'bg-primary bg-opacity-10 text-primary' }),
+    renderKpiCard({ label: 'Needs Review', value: data.summary.submitted + data.summary.for_revision, sub: `${data.summary.submitted} Submitted, ${data.summary.for_revision} Revision`, icon: 'bi-clipboard2-pulse', colorClass: 'bg-info bg-opacity-10 text-info' }),
+    renderKpiCard({ label: 'Pre-Screened Valid', value: data.summary.pre_screened, sub: 'Active QR clearances', icon: 'bi-patch-check-fill', colorClass: 'bg-success bg-opacity-10 text-success' }),
+    renderKpiCard({ label: 'Overdue / Expired', value: data.summary.overdue_count, sub: `Rate: ${Math.round((data.activeRule?.surcharge_rate || 0.25) * 100)}%/mo`, icon: 'bi-exclamation-octagon-fill', colorClass: 'bg-danger bg-opacity-10 text-danger' })
+  ].join('');
 
   const tbody = $('staffQueueBody');
   if (data.applications.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="8" class="muted" style="text-align:center;padding:24px;">No MSME applications match the selected filters.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="8" class="text-secondary text-center py-4">No MSME applications match the selected filters.</td></tr>';
     return;
   }
 
@@ -414,28 +439,28 @@ async function loadStaffQueue() {
     .map(
       app => `
     <tr>
-      <td class="mono"><strong>${escapeHtml(app.reference_code)}</strong></td>
+      <td class="font-monospace fw-bold text-navy">${escapeHtml(app.reference_code)}</td>
       <td>
-        <strong>${escapeHtml(app.business_name)}</strong><br />
-        <span class="muted">${escapeHtml(app.owner_name)} • ${escapeHtml(app.contact_no)}</span>
+        <div class="fw-semibold text-navy">${escapeHtml(app.business_name)}</div>
+        <div class="text-secondary" style="font-size:0.8rem;">${escapeHtml(app.owner_name)} • ${escapeHtml(app.contact_no)}</div>
       </td>
       <td>
-        Brgy. ${escapeHtml(app.barangay)}<br />
-        <span class="muted">${escapeHtml(app.category_name)}</span>
+        <div>Brgy. ${escapeHtml(app.barangay)}</div>
+        <div class="text-secondary" style="font-size:0.8rem;">${escapeHtml(app.category_name)}</div>
       </td>
-      <td><span class="badge ${app.is_complete ? 'badge-success' : 'badge-warning'}">${app.matched_count}/${app.total_required} Docs</span></td>
+      <td><span class="badge rounded-pill ${app.is_complete ? 'text-bg-success' : 'text-bg-warning'}">${app.matched_count}/${app.total_required} Docs</span></td>
       <td>
-        <div>${escapeHtml(app.permit_expiry)}</div>
+        <div class="tabular-nums">${escapeHtml(app.permit_expiry)}</div>
         ${complianceBadge(app.compliance)}
       </td>
-      <td class="mono"><strong>${formatPhp(app.compliance.estimatedPenalty)}</strong></td>
+      <td class="font-monospace fw-bold tabular-nums">${formatPhp(app.compliance.estimatedPenalty)}</td>
       <td>${statusBadge(app.status)}</td>
       <td>
-        <div style="display:flex;gap:6px;flex-wrap:wrap">
-          <button type="button" class="btn btn-primary btn-sm" onclick="openReviewModal(${app.application_id})">Review</button>
+        <div class="d-flex gap-1 flex-wrap">
+          <button type="button" class="btn btn-primary btn-sm py-1 px-2 fw-semibold" onclick="openReviewModal(${app.application_id})">Review</button>
           ${
             app.clearance_slip
-              ? `<button type="button" class="btn btn-secondary btn-sm" onclick="openSlipModal(${app.application_id})">QR Slip</button>`
+              ? `<button type="button" class="btn btn-outline-secondary btn-sm py-1 px-2 fw-semibold" onclick="openSlipModal(${app.application_id})">QR Slip</button>`
               : ''
           }
         </div>
@@ -458,22 +483,23 @@ window.openReviewModal = function openReviewModal(appId) {
     Compliance: <strong>${escapeHtml(app.compliance.complianceState)}</strong> • Est. Penalty: <strong>${formatPhp(app.compliance.estimatedPenalty)}</strong>
   `;
   $('reviewDocsList').innerHTML = `
-    <div class="field"><label>Attached Requirement Documents (${app.matched_count}/${app.total_required})</label></div>
+    <div class="small fw-bold text-navy">Attached Requirement Documents (${app.matched_count}/${app.total_required})</div>
     ${app.checklist
       .map(
         it => `
-      <div class="doc-upload-top" style="padding:7px 10px;border:1px solid var(--border);border-radius:8px;">
+      <div class="d-flex justify-content-between align-items-center p-2 border rounded-2 bg-body-tertiary small">
         <span>${escapeHtml(it.description)}</span>
         ${
           it.document_id
-            ? `<a href="/api/documents/${it.document_id}/file" target="_blank" class="link-btn" style="font-size:0.84rem;">Open (${escapeHtml(it.original_name)})</a>`
-            : `<span class="badge badge-danger">Missing</span>`
+            ? `<a href="/api/documents/${it.document_id}/file" target="_blank" class="fw-semibold text-decoration-none"><i class="bi bi-file-earmark-text me-1"></i>Open (${escapeHtml(it.original_name)})</a>`
+            : `<span class="badge text-bg-danger">Missing</span>`
         }
       </div>`
       )
       .join('')}
   `;
-  $('reviewModal').classList.remove('hidden');
+  if (!reviewModalInstance) reviewModalInstance = new bootstrap.Modal($('reviewModal'));
+  reviewModalInstance.show();
 };
 
 window.openSlipModal = async function openSlipModal(appId) {
@@ -483,13 +509,13 @@ window.openSlipModal = async function openSlipModal(appId) {
     $('slipPrintArea').innerHTML = `
       <div class="slip-box">
         <div class="slip-header">
-          <div class="city">Republic of the Philippines • City of Cabuyao, Laguna</div>
-          <h3>BARANGAY MSME PRE-SCREENING CLEARANCE SLIP</h3>
-          <div class="muted">Brgy. ${escapeHtml(a.barangay)} Business Compliance Verification Record</div>
+          <div class="small fw-bold text-uppercase text-secondary" style="letter-spacing:0.8px;">Republic of the Philippines • City of Cabuyao, Laguna</div>
+          <h3 class="h5 fw-bold text-navy my-1">BARANGAY MSME PRE-SCREENING CLEARANCE SLIP</h3>
+          <div class="small text-secondary">Brgy. ${escapeHtml(a.barangay)} Business Compliance Verification Record</div>
         </div>
-        <div class="slip-body">
-          <div class="slip-details">
-            <div><strong>Reference Code:</strong> <span class="mono">${escapeHtml(a.reference_code)}</span></div>
+        <div class="row g-3 align-items-center">
+          <div class="col-md-7 vstack gap-2 small">
+            <div><strong>Reference Code:</strong> <span class="font-monospace">${escapeHtml(a.reference_code)}</span></div>
             <div><strong>Business Name:</strong> ${escapeHtml(a.business_name)}</div>
             <div><strong>Owner / Representative:</strong> ${escapeHtml(a.owner_name)}</div>
             <div><strong>Business Category:</strong> ${escapeHtml(a.category_name)}</div>
@@ -500,18 +526,21 @@ window.openSlipModal = async function openSlipModal(appId) {
             <div><strong>Clearance Status:</strong> ${statusBadge(a.status)}</div>
             ${a.remarks ? `<div><strong>Remarks:</strong> ${escapeHtml(a.remarks)}</div>` : ''}
           </div>
-          <div class="slip-qr">
-            <img src="${data.qrDataUrl}" alt="Verification QR Code for ${escapeHtml(a.reference_code)}" />
-            <div style="font-weight:700;font-size:0.84rem;color:var(--navy)">Scan to Verify Live Status</div>
-            <div class="mono muted slip-url">${escapeHtml(data.verifyUrl)}</div>
+          <div class="col-md-5">
+            <div class="slip-qr">
+              <img src="${data.qrDataUrl}" alt="Verification QR Code for ${escapeHtml(a.reference_code)}" />
+              <div class="fw-bold small text-navy">Scan to Verify Live Status</div>
+              <div class="font-monospace text-secondary slip-url">${escapeHtml(data.verifyUrl)}</div>
+            </div>
           </div>
         </div>
-        <div class="slip-footer">
+        <div class="d-flex justify-content-between flex-wrap gap-2 mt-3 pt-2 border-top small text-secondary" style="font-size:0.78rem;">
           <span>Pre-screening verification only; does not replace official City BPLO Mayor's Permit.</span>
           <span>Reviewed By: ${escapeHtml(a.reviewed_by_name || 'Compliance Officer')}</span>
         </div>
       </div>`;
-    $('slipModal').classList.remove('hidden');
+    if (!slipModalInstance) slipModalInstance = new bootstrap.Modal($('slipModal'));
+    slipModalInstance.show();
   } catch (err) {
     showToast(err.message, 'error');
   }
@@ -521,33 +550,36 @@ async function runPublicVerify(tokenOrRef) {
   showView('verifyView');
   $('publicVerifySearchInput').value = tokenOrRef;
   const container = $('verifyResultContainer');
-  container.innerHTML = '<div class="card"><p class="muted">Checking verification database...</p></div>';
+  container.innerHTML = '<div class="card border-0 shadow-sm"><div class="card-body text-secondary">Checking verification database...</div></div>';
 
   try {
     const data = await api(`/api/public/verify/${encodeURIComponent(tokenOrRef)}`);
     const r = data.record;
-    let bannerClass = 'pending';
+    let alertClass = 'alert-warning';
+    let icon = 'bi-hourglass-split';
     let bannerTitle = `STATUS: ${r.status.toUpperCase()} (NO CLEARANCE SLIP ISSUED)`;
     if (data.valid && r.status === 'Pre-Screened') {
-      bannerClass = 'valid';
+      alertClass = 'alert-success';
+      icon = 'bi-patch-check-fill';
       bannerTitle = 'VALID PRE-SCREENED CLEARANCE SLIP';
     } else if (r.status === 'Expired' || (r.clearance_slip && !data.valid)) {
-      bannerClass = 'expired';
+      alertClass = 'alert-danger';
+      icon = 'bi-x-octagon-fill';
       bannerTitle = 'EXPIRED OR INVALID CLEARANCE SLIP';
     }
 
     container.innerHTML = `
-      <div class="verify-banner ${bannerClass}">
+      <div class="alert ${alertClass} d-flex justify-content-between align-items-center flex-wrap gap-2 shadow-sm">
         <div>
-          <h3>${bannerTitle}</h3>
-          <div style="font-size:0.88rem">Verified at ${new Date(data.verified_at).toLocaleString()}</div>
+          <h3 class="h5 fw-bold mb-0"><i class="bi ${icon} me-2"></i>${bannerTitle}</h3>
+          <div class="small">Verified at ${new Date(data.verified_at).toLocaleString()}</div>
         </div>
         ${statusBadge(r.status)}
       </div>
-      <div class="slip-box">
-        <div class="slip-body">
-          <div class="slip-details">
-            <div><strong>Reference Code:</strong> <span class="mono">${escapeHtml(r.reference_code)}</span></div>
+      <div class="slip-box shadow-sm">
+        <div class="row g-3 align-items-center">
+          <div class="col-md-7 vstack gap-2 small">
+            <div><strong>Reference Code:</strong> <span class="font-monospace">${escapeHtml(r.reference_code)}</span></div>
             <div><strong>Business Name:</strong> ${escapeHtml(r.business_name)}</div>
             <div><strong>Owner Name:</strong> ${escapeHtml(r.owner_name)}</div>
             <div><strong>Barangay:</strong> Brgy. ${escapeHtml(r.barangay)}</div>
@@ -559,23 +591,25 @@ async function runPublicVerify(tokenOrRef) {
             <div><strong>Reviewed By:</strong> ${escapeHtml(r.reviewed_by_name || 'Pending Review')}</div>
             ${r.remarks ? `<div><strong>Remarks:</strong> ${escapeHtml(r.remarks)}</div>` : ''}
           </div>
-          <div class="slip-qr">
-            ${
-              data.qrDataUrl
-                ? `<img src="${data.qrDataUrl}" alt="QR Code" /><div class="mono muted slip-url">${escapeHtml(r.verification_token)}</div>`
-                : `<div class="muted" style="padding:20px 8px;">No QR clearance slip issued yet.</div>`
-            }
+          <div class="col-md-5">
+            <div class="slip-qr">
+              ${
+                data.qrDataUrl
+                  ? `<img src="${data.qrDataUrl}" alt="QR Code" /><div class="font-monospace text-secondary slip-url">${escapeHtml(r.verification_token)}</div>`
+                  : `<div class="text-secondary py-4 small">No QR clearance slip issued yet.</div>`
+              }
+            </div>
           </div>
         </div>
       </div>`;
   } catch (err) {
     container.innerHTML = `
-      <div class="verify-banner expired">
+      <div class="alert alert-danger d-flex justify-content-between align-items-center shadow-sm">
         <div>
-          <h3>INVALID OR UNREGISTERED CLEARANCE</h3>
-          <div>${escapeHtml(err.message)}</div>
+          <h3 class="h5 fw-bold mb-0"><i class="bi bi-x-octagon-fill me-2"></i>INVALID OR UNREGISTERED CLEARANCE</h3>
+          <div class="small">${escapeHtml(err.message)}</div>
         </div>
-        <span class="badge badge-danger">Not Found</span>
+        <span class="badge text-bg-danger">Not Found</span>
       </div>`;
   }
 }
@@ -598,20 +632,20 @@ async function enterDashboard() {
     $('staffPortalTitle').textContent = isAdmin
       ? 'Barangay Admin Portal • Compliance Queue & Rules'
       : 'Compliance Staff Queue • MSME Pre-Screening';
-    $('toggleAdminPanelBtn').classList.toggle('hidden', !isAdmin);
-    if (!isAdmin) $('adminManageCard').classList.add('hidden');
+    $('toggleAdminPanelBtn').classList.toggle('d-none', !isAdmin);
+    if (!isAdmin) $('adminManageCard').classList.add('d-none');
     await loadStaffQueue();
   }
 }
 
-// Event bindings
+// Event Wiring
 document.querySelectorAll('[data-auth-tab]').forEach(btn => {
   btn.addEventListener('click', () => {
     const mode = btn.getAttribute('data-auth-tab');
     $('loginTabBtn').classList.toggle('active', mode === 'login');
     $('registerTabBtn').classList.toggle('active', mode === 'register');
-    $('loginForm').classList.toggle('hidden', mode !== 'login');
-    $('registerForm').classList.toggle('hidden', mode !== 'register');
+    $('loginForm').classList.toggle('d-none', mode !== 'login');
+    $('registerForm').classList.toggle('d-none', mode !== 'register');
   });
 });
 
@@ -700,7 +734,6 @@ document.querySelectorAll('[data-verify-key]').forEach(btn => {
   btn.addEventListener('click', () => runPublicVerify(btn.getAttribute('data-verify-key')));
 });
 
-// MSME Business Profile & Draft Workflow
 $('bizSelect').addEventListener('change', () => {
   const id = Number($('bizSelect').value);
   const found = state.businesses.find(b => b.business_id === id);
@@ -762,14 +795,13 @@ $('submitDraftBtn').addEventListener('click', async () => {
     await api(`/api/applications/${state.activeDraft.application_id}/submit`, { method: 'POST', body: {} });
     showToast('Application submitted to compliance queue!', 'success');
     state.activeDraft = null;
-    $('attachmentWorkspaceCard').classList.add('hidden');
+    $('attachmentWorkspaceCard').classList.add('d-none');
     await loadMsmeWorkspace();
   } catch (err) {
     showToast(err.message, 'error');
   }
 });
 
-// Staff Filters & CSV
 ['filterBarangay', 'filterCategory', 'filterStatus', 'filterFromDate', 'filterToDate'].forEach(id => {
   $(id).addEventListener('change', loadStaffQueue);
 });
@@ -797,9 +829,8 @@ $('exportCsvBtn').addEventListener('click', () => {
   window.location.href = `/api/reports/export.csv?${params.toString()}`;
 });
 
-// Admin Rules & Checklists
-$('toggleAdminPanelBtn').addEventListener('click', () => $('adminManageCard').classList.toggle('hidden'));
-$('closeAdminPanelBtn').addEventListener('click', () => $('adminManageCard').classList.add('hidden'));
+$('toggleAdminPanelBtn').addEventListener('click', () => $('adminManageCard').classList.toggle('d-none'));
+$('closeAdminPanelBtn').addEventListener('click', () => $('adminManageCard').classList.add('d-none'));
 $('cancelEditCatBtn').addEventListener('click', resetCategoryForm);
 
 $('penaltyRuleForm').addEventListener('submit', async e => {
@@ -850,9 +881,6 @@ $('categoryManageForm').addEventListener('submit', async e => {
   }
 });
 
-// Modals
-$('closeReviewModalBtn').addEventListener('click', () => $('reviewModal').classList.add('hidden'));
-$('cancelReviewBtn').addEventListener('click', () => $('reviewModal').classList.add('hidden'));
 $('reviewForm').addEventListener('submit', async e => {
   e.preventDefault();
   const appId = Number($('reviewAppId').value);
@@ -865,7 +893,7 @@ $('reviewForm').addEventListener('submit', async e => {
         remarks: $('reviewRemarks').value
       }
     });
-    $('reviewModal').classList.add('hidden');
+    if (reviewModalInstance) reviewModalInstance.hide();
     showToast('Compliance review saved!', 'success');
     await loadStaffQueue();
   } catch (err) {
@@ -873,10 +901,8 @@ $('reviewForm').addEventListener('submit', async e => {
   }
 });
 
-$('closeSlipModalBtn').addEventListener('click', () => $('slipModal').classList.add('hidden'));
 $('printSlipBtn').addEventListener('click', () => window.print());
 
-// Boot
 (async function init() {
   try {
     const me = await api('/api/auth/me');

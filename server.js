@@ -973,6 +973,9 @@ function createApp(options = {}) {
     });
   });
 
+  app.use('/vendor/bootstrap', express.static(path.join(__dirname, 'node_modules', 'bootstrap', 'dist')));
+  app.use('/vendor/bootstrap-icons', express.static(path.join(__dirname, 'node_modules', 'bootstrap-icons', 'font')));
+
   const publicDir = path.join(__dirname, 'public');
   app.use(express.static(publicDir));
   app.get(['/verify', '/verify/:token'], (req, res) => {

@@ -9,6 +9,8 @@
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
+    "bootstrap": "^5.3.9",
+    "bootstrap-icons": "^1.13.2",
     "express": "^4.21.2",
     "express-session": "^1.18.1",
     "multer": "^2.5.0",
